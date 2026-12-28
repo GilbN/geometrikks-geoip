@@ -26,6 +26,28 @@ Each record has its own MMDB build time in Unix seconds (`build_epoch`), ZIP siz
 Check the archive size and digest before extraction. Check the extracted MMDB digest before use.
 The hashes detect corruption. You trust GitHub and the maintainers of this repository for the files and manifest.
 
+## GeoIP feeds on GitHub Pages
+
+[GeoIP feeds](https://geoip.geometrikks.dev/) lists builds, downloads and checksums.
+Use the [IP2Location feed](https://geoip.geometrikks.dev/ip2location/manifest-v1.json) for updates.
+If Pages is unavailable or behind, use the [manifest on `feeds`](#find-a-release).
+
+The [Pages workflow](.github/workflows/pages.yml) compares each feed with the manifest from its immutable release.
+If the bytes differ or the release is unavailable, the current site stays online.
+Pages rebuilds after each scheduled or manual publisher run, even if one edition was late.
+Changes to the site, publisher or provider files also trigger a build. Only `main` can deploy.
+To retry a deployment, run **GeoIP Pages** on `main`. This does not download vendor files or create a release.
+
+To build locally, install the [publisher dependencies](#check-the-publisher-locally) and sign in to GitHub CLI.
+The build reads release metadata and downloads public manifests. It needs no vendor credentials.
+
+```sh
+git fetch origin feeds
+work=$(mktemp -d)
+git archive origin/feeds | tar -x -C "$work"
+uv run --no-sync python -m pages.build "$work" "$work/site"
+```
+
 ## Set up the publisher
 
 Only maintainers need these steps. Scheduled runs check the files until you publish the first feed manually.
@@ -73,6 +95,10 @@ even when the other database ships. Unchanged builds produce no new release.
 
 Use [IP2Location](ip2location/publish.py) as an example. Give each provider its own workflow, download credentials, archive checks, schedule and notices.
 Configure the [shared publisher](publisher/release.py) with a unique provider name. It uses that name for the tag prefix and feed directory.
+
+For Pages, add the provider name and display title to `PROVIDERS` in [pages/build.py](pages/build.py).
+Keep [notice.html](ip2location/notice.html) beside the provider's `NOTICE.md` and update both when the attribution changes.
+In the [Pages workflow](.github/workflows/pages.yml), add the provider directory to `push.paths` and the workflow name to `workflow_run.workflows`.
 
 Pass the configured publisher to [main](publisher/cli.py) for the `check` and `publish` commands.
 If the vendor requires an authorization header, pass a `Request` to [download](publisher/files.py).

@@ -119,6 +119,11 @@ class GitHubWorkspace(Workspace):
         fields = fields or {}
         if endpoint.startswith("releases?"):
             return list(self.releases.values())
+        if endpoint.startswith("releases/tags/"):
+            tag = endpoint.removeprefix("releases/tags/")
+            if tag not in self.releases:
+                raise Failure("release not found")
+            return self.releases[tag]
         if endpoint.startswith("git/matching-refs"):
             return [{"ref": "refs/tags/" + tag} for tag in self.releases]
         if endpoint == "git/ref/heads/feeds":

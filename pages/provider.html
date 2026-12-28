@@ -1,0 +1,20 @@
+<section aria-labelledby="$provider">
+  <div class="heading">
+    <h2 id="$provider">$title</h2>
+    <a class="release" href="$release">$tag ↗</a>
+  </div>
+  <div class="endpoint">
+    <span>Manifest</span>
+    <a href="$manifest">https://geoip.geometrikks.dev/<wbr>$manifest</a>
+    <button type="button" aria-label="Copy $title manifest URL" hidden>Copy URL</button>
+  </div>
+  <div class="columns" aria-hidden="true">
+    <span>Database</span><span>Built</span><span>Next update</span><span>Archive size</span>
+  </div>
+  $rows
+  <details>
+    <summary>SHA-256 checksums</summary>
+    $checksums
+  </details>
+  <div class="notice">$notice</div>
+</section>
