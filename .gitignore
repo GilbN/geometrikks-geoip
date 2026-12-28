@@ -5,4 +5,6 @@ __pycache__/
 *.MMDB
 *.zip
 *.ZIP
+*.[tT][aA][rR].[gG][zZ]
+*.[tT][gG][zZ]
 .env

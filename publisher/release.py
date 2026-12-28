@@ -28,8 +28,8 @@ class Publisher:
     archive_limit: int
     archive_hash: str
     inspect: Callable[[Path, str, datetime], Record]
-    cutoff: Callable[[datetime], float]
-    alert_cutoff: Callable[[datetime], float]
+    cutoff: Callable[[str, datetime], float]
+    alert_cutoff: Callable[[str, datetime], float]
     notes: Callable[[Records], str]
 
     def tag_order(self, tag: str) -> tuple[date, int]:
@@ -188,9 +188,8 @@ class Publisher:
         return records, paths, failures
 
     def current(self, records: Records, now: datetime) -> bool:
-        """Return whether every edition meets the provider's cutoff for the first release."""
-        cutoff = self.cutoff(now)
-        return all(records[key].build_epoch >= cutoff for key in self.filenames)
+        """Return whether each edition meets its cutoff for the first release."""
+        return all(records[key].build_epoch >= self.cutoff(key, now) for key in self.filenames)
 
     def run(self, source: Path, directory: Path, now: datetime, *, target: str | None) -> list[str]:
         """Check the candidate files and return overdue alerts and recoverable edition errors.
@@ -221,8 +220,11 @@ class Publisher:
                 previous = raw
 
         records, paths, failures = self.select_archives(source, directory, prior, now)
-        alert = self.alert_cutoff(now)
-        failures.extend(f"{key} build overdue" for key in self.filenames if records[key].build_epoch < alert)
+        failures.extend(
+            f"{key} build overdue"
+            for key in self.filenames
+            if records[key].build_epoch < self.alert_cutoff(key, now)
+        )
         if previous is None and not self.current(records, now):
             print("Waiting for all databases to be current before the first release.")
             return failures

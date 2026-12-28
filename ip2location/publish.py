@@ -37,8 +37,8 @@ publisher = Publisher(
     archive_limit=ZIP_LIMIT,
     archive_hash="zip_sha256",
     inspect=lambda path, key, now: inspect_zip(path, EDITIONS[key], now),
-    cutoff=cutoff,
-    alert_cutoff=lambda now: cutoff(now - DAY),
+    cutoff=lambda key, now: cutoff(now),
+    alert_cutoff=lambda key, now: cutoff(now - DAY),
     notes=release_notes,
 )
 

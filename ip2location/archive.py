@@ -1,7 +1,5 @@
 """Check original IP2Location archives without extracting paths onto disk."""
 
-import hashlib
-import io
 import re
 import stat
 import zipfile
@@ -9,9 +7,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-import maxminddb
-
-from publisher.files import Failure, Record, digest, require
+from publisher.files import Failure, Record, require
+from publisher.mmdb import Database
 
 MIB = 1024 * 1024
 ZIP_LIMIT = 128 * MIB
@@ -23,12 +20,12 @@ class Edition:
 
     package: str
     filename: str
-    database_type: str
+    database: Database
 
 
 EDITIONS = {
-    "city": Edition("DB11LITEMMDB", "IP2LOCATION-LITE-DB11.MMDB.ZIP", "GeoLite2-City"),
-    "asn": Edition("DBASNLITEMMDB", "IP2LOCATION-LITE-ASN.MMDB.ZIP", "GeoLite2-ASN"),
+    "city": Edition("DB11LITEMMDB", "IP2LOCATION-LITE-DB11.MMDB.ZIP", Database("GeoLite2-City", "city")),
+    "asn": Edition("DBASNLITEMMDB", "IP2LOCATION-LITE-ASN.MMDB.ZIP", Database("GeoLite2-ASN", "asn")),
 }
 
 
@@ -99,38 +96,8 @@ def inspect_zip(path: Path, edition: Edition, now: datetime) -> Record:
     require(0 < size <= ZIP_LIMIT, "invalid ZIP size")
     try:
         data = read_members(path, edition)
-        with maxminddb.open_database(io.BytesIO(data)) as reader:
-            metadata = reader.metadata()
-            require(metadata.database_type == edition.database_type, "wrong database type")
-            require(metadata.ip_version == 6, "expected IPv4 and IPv6")
-            build = metadata.build_epoch
-            require(type(build) is int and 0 < build <= now.timestamp(), "invalid build time")
-            for address in ("8.8.8.8", "2001:4860:4860::8888"):
-                record = reader.get(address)
-                if not isinstance(record, dict):
-                    raise Failure("lookup failed")
-                if edition == EDITIONS["city"]:
-                    location = record.get("location", {})
-                    if not isinstance(location, dict):
-                        raise Failure("missing coordinates")
-                    for field, limit in (("latitude", 90), ("longitude", 180)):
-                        value = location.get(field)
-                        require(
-                            isinstance(value, (int, float))
-                            and not isinstance(value, bool)
-                            and -limit <= value <= limit,
-                            f"invalid {field}",
-                        )
-                else:
-                    asn = record.get("autonomous_system_number")
-                    require(type(asn) is int and 0 < asn < 2**32, "invalid ASN")
     except Failure:
         raise
     except Exception:  # noqa: BLE001 - Keep parser errors from vendor data out of job logs.
-        raise Failure("unreadable ZIP or MMDB") from None
-    return Record(
-        build_epoch=build,
-        size=size,
-        archive_sha256=digest(path),
-        mmdb_sha256=hashlib.sha256(data).hexdigest(),
-    )
+        raise Failure("unreadable ZIP") from None
+    return edition.database.inspect(path, data, now)

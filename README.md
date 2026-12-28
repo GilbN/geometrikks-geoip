@@ -71,6 +71,15 @@ even when the other database ships. Unchanged builds produce no new release.
 
 Use [IP2Location](ip2location/publish.py) as an example. Give each provider its own workflow, download credentials, archive checks, schedule and notices.
 Configure the [shared publisher](publisher/release.py) with a unique provider name. It uses that name for the tag prefix and feed directory.
+
+Set `cutoff` and `alert_cutoff` for each edition. Both functions take the edition key and the current UTC time.
+Return the earliest acceptable build time in Unix seconds. The first feed requires every edition to meet its cutoff.
+The alert cutoff determines when a late build fails the check.
+
+Create a [Database](publisher/mmdb.py) with the expected MMDB type and lookup kind (`city` or `asn`).
+Check the archive and its notices. Pass the archive path, MMDB bytes and UTC time to `Database.inspect`.
+Use the [shared fixtures](tests/fixtures.py) for offline tests. The [example provider](tests/test_publisher.py) uses separate schedules and compressed tar archives.
+
 Check redistribution and retention terms before publishing. Confirm that the provider permits immutable releases.
 
 ## Check the publisher locally
@@ -81,7 +90,7 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/). The tests
 uv sync --locked --python 3.13
 uv run --no-sync ruff check
 uv run --no-sync ty check --error-on-warning
-uv run --no-sync python -m unittest discover -s ip2location -v
+uv run --no-sync python -m unittest discover -s tests -v
 ```
 
 ## Database license
