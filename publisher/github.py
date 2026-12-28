@@ -2,16 +2,12 @@
 
 import base64
 import json
-import os
 import subprocess
 from pathlib import Path
 
-from archive import MANIFEST, MANIFEST_LIMIT, Failure, digest, require
-from download import download
+from .files import MANIFEST, MANIFEST_LIMIT, Failure, digest, download, require
 
 REPO = "GilbN/geometrikks-geoip"
-FEED = "ip2location/" + MANIFEST
-PREFIX = "ip2location-"
 ASSET_HOSTS = {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
 
 
@@ -44,48 +40,49 @@ def api(endpoint, method="GET", *, paginate=False, **fields):
     return pages
 
 
-def inventory():
+def inventory(provider):
+    prefix = provider + "-"
     releases = {}
     reserved = set()
     for release in api("releases?per_page=100", paginate=True):
-        tag = release["tag_name"]
-        if not tag.startswith(PREFIX):
+        tag = release.get("tag_name") or ""
+        if not tag.startswith(prefix):
             continue
         reserved.add(tag)
         if not release["draft"]:
             releases[tag] = release
-    for ref in api("git/matching-refs/tags/" + PREFIX):
+    for ref in api("git/matching-refs/tags/" + prefix):
         tag = ref["ref"].removeprefix("refs/tags/")
-        if not tag.startswith(PREFIX):
+        if not tag.startswith(prefix):
             continue
-        require(tag in releases, "IP2Location tag without a published release")
+        require(tag in releases, "tag without a published release")
     return releases, reserved
 
 
-def read_feed():
+def read_feed(provider):
     tip = api("git/ref/heads/feeds")["object"]["sha"]
     tree = api(f"git/trees/{tip}?recursive=1")
     require(not tree["truncated"], "incomplete feeds tree")
     for entry in tree["tree"]:
-        if entry["path"] == FEED:
+        if entry["path"] == f"{provider}/{MANIFEST}":
             require(entry["mode"] == "100644" and entry["size"] <= MANIFEST_LIMIT, "invalid feed file")
             blob = api("git/blobs/" + entry["sha"])
             return base64.b64decode(blob["content"]), entry["sha"]
     return None, None
 
 
-def update_feed(previous: bytes | None, manifest: bytes, tag: str):
+def update_feed(provider, previous: bytes | None, manifest: bytes, tag: str):
     # The Contents API checks the old blob SHA and preserves other providers' files.
     for attempt in range(3):
-        current, sha = read_feed()
+        current, sha = read_feed(provider)
         if current == manifest:
             return
         require(current == previous, "feed changed during publication")
         try:
             api(
-                "contents/" + FEED,
+                f"contents/{provider}/{MANIFEST}",
                 "PUT",
-                message=f"data(ip2location): publish {tag}",
+                message=f"data({provider}): publish {tag}",
                 branch="feeds",
                 content=base64.b64encode(manifest).decode(),
                 **({"sha": sha} if sha else {}),
@@ -107,12 +104,12 @@ def check_assets(release, paths):
     require(actual == expected, "uploaded assets do not match local files")
 
 
-def publish(tag, paths, notes):
+def publish(tag, paths, notes, target):
     draft = api(
         "releases",
         "POST",
         tag_name=tag,
-        target_commitish=os.environ["GITHUB_SHA"],
+        target_commitish=target,
         name=tag,
         body=notes,
         draft=True,

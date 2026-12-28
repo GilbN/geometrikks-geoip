@@ -11,10 +11,10 @@ from pathlib import Path
 
 import maxminddb
 
+from publisher.files import Failure, digest, require
+
 MIB = 1024 * 1024
 ZIP_LIMIT = 128 * MIB
-MANIFEST_LIMIT = 64 * 1024
-MANIFEST = "manifest-v1.json"
 
 
 @dataclass(frozen=True)
@@ -28,20 +28,6 @@ EDITIONS = {
     "city": Edition("DB11LITEMMDB", "IP2LOCATION-LITE-DB11.MMDB.ZIP", "GeoLite2-City"),
     "asn": Edition("DBASNLITEMMDB", "IP2LOCATION-LITE-ASN.MMDB.ZIP", "GeoLite2-ASN"),
 }
-
-
-class Failure(Exception):
-    """Only fixed messages and validated identifiers may reach the workflow log."""
-
-
-def require(condition, message):
-    if not condition:
-        raise Failure(message)
-
-
-def digest(path: Path) -> str:
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def check_notices(notices):
@@ -85,10 +71,15 @@ def read_members(path: Path, edition: Edition) -> bytes:
             names.add(key)
             if key.endswith(".mmdb"):
                 require(name == edition.filename.removesuffix(".ZIP"), "wrong database filename")
-                database = archive.read(entry)
             else:
                 require(entry.file_size <= MIB, "oversized notice")
-                notices[key] = archive.read(entry)
+            with archive.open(entry) as stream:
+                data = stream.read(entry.file_size + 1)
+            require(len(data) == entry.file_size, "incorrect ZIP member size")
+            if key.endswith(".mmdb"):
+                database = data
+            else:
+                notices[key] = data
         check_notices(notices)
         require(database, "missing database")
         return database
@@ -110,9 +101,13 @@ def inspect_zip(path: Path, edition: Edition, now: datetime) -> dict:
                 require(isinstance(record, dict), "lookup failed")
                 if edition == EDITIONS["city"]:
                     location = record.get("location", {})
-                    require("latitude" in location and "longitude" in location, "missing coordinates")
+                    require(isinstance(location, dict), "missing coordinates")
+                    for field, limit in (("latitude", 90), ("longitude", 180)):
+                        value = location.get(field)
+                        require(type(value) in (int, float) and -limit <= value <= limit, f"invalid {field}")
                 else:
-                    require(record.get("autonomous_system_number", 0) > 0, "missing ASN")
+                    asn = record.get("autonomous_system_number")
+                    require(type(asn) is int and 0 < asn < 2**32, "invalid ASN")
     except Failure:
         raise
     except Exception:  # noqa: BLE001 - Keep parser errors from vendor data out of job logs.

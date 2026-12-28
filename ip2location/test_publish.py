@@ -8,16 +8,18 @@ import os
 import stat
 import unittest
 import zipfile
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-import download
-import github_release as github
-import publish
-from archive import EDITIONS, MANIFEST, Failure, inspect_zip
+from ip2location import download
+from ip2location.archive import EDITIONS, inspect_zip
+from ip2location.publish import publisher
+from publisher import github
+from publisher.files import MANIFEST, Failure
 
 FIRST = datetime(2026, 12, 1, tzinfo=UTC)
 MID = datetime(2026, 12, 15, tzinfo=UTC)
@@ -101,27 +103,29 @@ class ValidationTests(Workspace):
             {"data": mmdb(CITY, MID + DAY)},
             {"data": mmdb(CITY, MID, version=4)},
             {"data": mmdb(CITY, MID, content={})},
+            {"data": mmdb(CITY, MID, content={"location": {"latitude": "", "longitude": 0}})},
+            {"data": mmdb(CITY, MID, content={"location": {"latitude": 0, "longitude": 9999}})},
         ]:
             with self.subTest(options=options), self.assertRaises(Failure):
                 inspect_zip(archive(self.source, CITY, FIRST, **options), CITY, MID)
 
     def test_tag_revisions_and_dates(self):
         tags = {"ip2location-2026.12.15.9", "ip2location-2026.12.15.10"}
-        self.assertEqual(publish.next_tag(tags, MID), "ip2location-2026.12.15.11")
-        self.assertEqual(publish.next_tag(tags, MID + DAY), "ip2location-2026.12.16.1")
+        self.assertEqual(publisher.next_tag(tags, MID), "ip2location-2026.12.15.11")
+        self.assertEqual(publisher.next_tag(tags, MID + DAY), "ip2location-2026.12.16.1")
         for bad in ("other-2026.12.15.1", "ip2location-2026.02.31.1", "ip2location-2026.12.15.0"):
-            with self.assertRaises((Failure, ValueError)):
-                publish.tag_order(bad)
+            with self.assertRaises(Failure):
+                publisher.tag_order(bad)
 
-    @patch("download.build_opener")
-    def test_redirects_and_quota_errors(self, factory):
+    @patch("publisher.files.build_opener")
+    def test_rejects_unsafe_redirects(self, factory):
         opener = factory.return_value
         url = "https://www.ip2location.com/download?token=sensitive"
         for status, destination in [
             (302, "http://download.ip2location.com/data"),
             (302, "https://example.com/"),
             (302, "https://download.ip2location.com/?token=sensitive"),
-            (429, ""),
+            (302, "https://download.ip2location.com/?TOKEN=different"),
         ]:
             opener.open.reset_mock()
             opener.open.side_effect = HTTPError(url, status, url, {"Location": destination}, None)
@@ -130,7 +134,20 @@ class ValidationTests(Workspace):
             self.assertNotIn("sensitive", str(caught.exception))
             opener.open.assert_called_once()
 
-    @patch("download.build_opener")
+    @patch("publisher.files.build_opener")
+    def test_vendor_storage_redirect(self, factory):
+        url = "https://ip2location.5d193fbd9b158504f07026ff6808d20f.r2.cloudflarestorage.com/archive"
+        signed = url + "?X-Amz-Security-Token=temporary"
+        stream = io.BytesIO(b"fixture")
+        stream.status = 200
+        opener = factory.return_value
+        opener.open.side_effect = [HTTPError(url, 302, "", {"Location": signed}, None), stream]
+        target = self.source / CITY.filename
+        download.download("https://www.ip2location.com/download?token=secret", target, 20, download.VENDOR_HOSTS, "secret")
+        self.assertEqual(target.read_bytes(), b"fixture")
+        self.assertEqual(opener.open.call_args.args[0], signed)
+
+    @patch("publisher.files.build_opener")
     def test_vendor_quota_does_not_leak_secret_or_discard_other_edition(self, factory):
         opener = factory.return_value
         secret = "test-key"
@@ -149,7 +166,7 @@ class ValidationTests(Workspace):
         self.assertFalse((self.source / CITY.filename).exists())
         self.assertEqual((self.source / ASN.filename).read_bytes(), b"ASN")
 
-    @patch("download.build_opener")
+    @patch("publisher.files.build_opener")
     def test_download_limit(self, factory):
         stream = io.BytesIO(b"abcd")
         stream.status = 200
@@ -159,15 +176,23 @@ class ValidationTests(Workspace):
 
 
 class PublisherTests(Workspace):
+    @property
+    def feed(self):
+        return self.feeds.get("ip2location/" + MANIFEST)
+
+    @feed.setter
+    def feed(self, value):
+        self.feeds["ip2location/" + MANIFEST] = value
+
     def setUp(self):
         super().setUp()
-        self.feed = None
+        self.feeds = {}
         self.releases = {}
         self.assets = {}
         self.fail_feed = False
         self.fail_upload = False
         self.fail_public = False
-        self.enterContext(patch.dict(os.environ, GITHUB_SHA="test-commit"))
+        self.updates = []
         self.enterContext(patch.object(github, "api", self.api))
         self.enterContext(patch.object(github, "gh", self.upload))
         self.enterContext(patch.object(github, "download", self.public))
@@ -183,22 +208,28 @@ class PublisherTests(Workspace):
         if endpoint == "git/ref/heads/feeds":
             return {"object": {"sha": "tip"}}
         if endpoint == "git/trees/tip?recursive=1":
-            tree = [{"path": "other/manifest-v1.json"}]
-            if self.feed:
-                tree.append({"path": github.FEED, "mode": "100644", "size": len(self.feed), "sha": "old"})
+            tree = [
+                {"path": path, "mode": "100644", "size": len(data), "sha": hashlib.sha256(data).hexdigest()}
+                for path, data in self.feeds.items()
+            ]
             return {"truncated": False, "tree": tree}
-        if endpoint == "git/blobs/old":
-            return {"content": base64.b64encode(self.feed)}
-        if endpoint == "contents/" + github.FEED:
+        for data in self.feeds.values():
+            if endpoint == "git/blobs/" + hashlib.sha256(data).hexdigest():
+                return {"content": base64.b64encode(data)}
+        if endpoint.startswith("contents/"):
+            path = endpoint.removeprefix("contents/")
             self.assertEqual(method, "PUT")
             self.assertEqual(fields["branch"], "feeds")
-            self.assertEqual(fields.get("sha"), "old" if self.feed else None)
+            old = self.feeds.get(path)
+            self.assertEqual(fields.get("sha"), hashlib.sha256(old).hexdigest() if old else None)
             if self.fail_feed:
                 raise Failure("branch moved")
-            self.feed = base64.b64decode(fields["content"])
+            self.feeds[path] = base64.b64decode(fields["content"])
+            self.updates.append(json.loads(self.feeds[path])["tag"])
             return {}
         if endpoint == "releases":
             self.assertTrue(fields["draft"])
+            self.assertEqual(fields["target_commitish"], "test-commit")
             self.assertEqual(method, "POST")
             tag = fields["tag_name"]
             self.assertNotIn(tag, self.releases)
@@ -235,7 +266,7 @@ class PublisherTests(Workspace):
 
     def check(self, now=FIRST, *, write=True):
         with TemporaryDirectory() as directory:
-            return publish.run(self.source, Path(directory), now, publish=write)
+            return publisher.run(self.source, Path(directory), now, target="test-commit" if write else None)
 
     def test_first_run_and_repeat(self):
         self.assertEqual(self.check(write=False), [])
@@ -328,10 +359,37 @@ class PublisherTests(Workspace):
         self.assertEqual(len(self.releases), 2)
         self.assertEqual(json.loads(self.feed)["tag"], "ip2location-2026.12.15.1")
 
+    def test_recovery_reports_download_failures_and_publishes_new_data(self):
+        self.fail_feed = True
+        with self.assertRaises(Failure):
+            self.check()
+        self.fail_feed = False
+        (self.source / CITY.filename).unlink()
+        archive(self.source, ASN, FIRST + DAY)
+        self.assertIn("city rejected", self.check(FIRST + DAY)[0])
+        self.assertEqual(self.updates, ["ip2location-2026.12.01.1", "ip2location-2026.12.02.1"])
+
+    def test_delayed_first_feed_requires_current_archives(self):
+        self.fail_feed = True
+        with self.assertRaises(Failure):
+            self.check()
+        self.fail_feed = False
+        archive(self.source, CITY, MID)
+        self.assertEqual(self.check(MID + DAY), ["asn build overdue"])
+        self.assertIsNone(self.feed)
+        archive(self.source, ASN, MID)
+        self.assertEqual(self.check(MID + DAY), [])
+        self.assertEqual(self.updates, ["ip2location-2026.12.16.1"])
+
+    def test_grace_period_does_not_clear_previous_alert(self):
+        archive(self.source, CITY, FIRST - 16 * DAY)
+        self.assertEqual(self.check(MID), ["city build overdue"])
+        self.assertIsNone(self.feed)
+
     def test_conflicting_feed_update(self):
         self.feed = b"newer"
         with self.assertRaisesRegex(Failure, "feed changed"):
-            github.update_feed(b"old", b"candidate", "tag")
+            github.update_feed("ip2location", b"old", b"candidate", "tag")
         self.assertEqual(self.feed, b"newer")
 
     def test_mutable_release_never_reaches_feed(self):
@@ -352,7 +410,15 @@ class PublisherTests(Workspace):
             self.check(MID)
         self.assertEqual(len(self.releases), 1)
 
-    def test_other_provider_is_ignored(self):
-        self.releases["another-provider"] = {"tag_name": "another-provider", "draft": False, "id": 1}
+    def test_publishers_keep_separate_feeds_and_tags(self):
         self.check()
-        self.assertTrue(json.loads(self.feed)["tag"].startswith(github.PREFIX))
+        original = self.feed
+        other = replace(publisher, provider="other", notes=lambda records: "Example provider")
+        with TemporaryDirectory() as directory:
+            other.run(self.source, Path(directory), FIRST, target="test-commit")
+        second = self.feeds["other/" + MANIFEST]
+        self.assertEqual(json.loads(second)["provider"], "other")
+        self.assertEqual(self.updates, ["ip2location-2026.12.01.1", "other-2026.12.01.1"])
+        self.assertEqual(original, self.feed)
+        with self.assertRaisesRegex(Failure, "invalid release manifest"):
+            publisher.parse_manifest(second)

@@ -1,48 +1,19 @@
-"""Download vendor and public release assets. Never include request URLs in errors."""
+"""Fetch the original IP2Location LITE archives."""
 
 import os
 import sys
-from http.client import HTTPException
 from pathlib import Path
-from urllib.error import HTTPError
-from urllib.parse import unquote, urlencode, urljoin, urlsplit
-from urllib.request import HTTPRedirectHandler, build_opener
+from urllib.parse import urlencode
 
-from archive import EDITIONS, ZIP_LIMIT, Failure, require
+from publisher.files import Failure, download, require
 
+from .archive import EDITIONS, ZIP_LIMIT
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        return None
-
-
-def download(url, path, limit, hosts, token=None):
-    opener = build_opener(NoRedirect)
-    try:
-        for hop in range(6):
-            try:
-                response = opener.open(url, timeout=60)
-            except HTTPError as error:
-                with error:
-                    if error.code not in (301, 302, 303, 307, 308):
-                        raise Failure(f"HTTP {error.code}") from None
-                    location = error.headers.get("Location")
-                    require(location and hop < 5, "invalid redirect")
-                    url = urljoin(url, location)
-                    parsed = urlsplit(url)
-                    require(parsed.scheme == "https" and parsed.netloc in hosts, "unexpected redirect host")
-                    if token:
-                        require(token not in unquote(url) and "token=" not in unquote(parsed.query).lower(), "unsafe redirect")
-                continue
-            with response, path.open("wb") as output:
-                require(response.status == 200, "incomplete response")
-                while chunk := response.read(1024 * 1024):
-                    require(output.tell() + len(chunk) <= limit, "download exceeds limit")
-                    output.write(chunk)
-                require(output.tell(), "empty response")
-            return
-    except (OSError, ValueError, HTTPException):
-        raise Failure("download failed") from None
+VENDOR_HOSTS = {
+    "www.ip2location.com",
+    "download.ip2location.com",
+    "ip2location.5d193fbd9b158504f07026ff6808d20f.r2.cloudflarestorage.com",
+}
 
 
 def fetch_vendor(directory: Path):
@@ -56,7 +27,7 @@ def fetch_vendor(directory: Path):
                 "https://www.ip2location.com/download?" + query,
                 target,
                 ZIP_LIMIT,
-                {"www.ip2location.com", "download.ip2location.com"},
+                VENDOR_HOSTS,
                 token,
             )
         except Failure as error:

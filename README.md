@@ -67,16 +67,24 @@ even when the other database ships. Unchanged builds produce no new release.
   [disable scheduled runs after 60 days of inactivity](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).
   Re-enable the workflow in Actions and start a manual run to catch up.
 
+## Add a provider
+
+Use [IP2Location](ip2location/publish.py) as an example. Give each provider its own workflow, download credentials, archive checks, schedule and notices.
+Configure the [shared publisher](publisher/release.py) with a unique provider name. It uses that name for the tag prefix and feed directory.
+Check redistribution and retention terms before publishing. Confirm that the provider permits immutable releases.
+
 ## Test locally
 
-Use Python 3.13 in a virtual environment. The tests generate small MMDB files and simulate GitHub releases.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/). The tests generate small MMDB files and simulate GitHub releases.
 
 ```sh
-python -m pip install --require-hashes --only-binary=:all: -r ip2location/requirements.txt
-python -m unittest discover -s ip2location -v
+uv run --locked --python 3.13 python -m unittest discover -s ip2location -v
 ```
 
 ## Database license
+
+GeoMetrikks GeoIP uses the IP2Location LITE database for [IP geolocation](https://www.ip2location.com).
+GeoMetrikks GeoIP uses the IP2Location LITE ASN database for [autonomous system lookup](https://www.ip2location.com).
 
 Copyright © Hexasoft Development Sdn. Bhd. Both IP2Location archives remain unchanged.
 The [IP2Location terms](https://www.ip2location.com/lite-terms) identify both MMDBs as

@@ -1,0 +1,176 @@
+"""Verify a provider's release assets before updating its feed."""
+
+import json
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from . import github
+from .files import MANIFEST, MANIFEST_LIMIT, Failure, digest, require
+
+
+@dataclass(frozen=True)
+class Publisher:
+    provider: str
+    filenames: dict[str, str]
+    archive_limit: int
+    archive_hash: str
+    inspect: Callable[[Path, str, datetime], dict]
+    cutoff: Callable[[datetime], float]
+    alert_cutoff: Callable[[datetime], float]
+    notes: Callable[[dict], str]
+
+    def tag_order(self, tag):
+        require(isinstance(tag, str) and tag.startswith(self.provider + "-"), "invalid release tag")
+        suffix = tag.removeprefix(self.provider + "-")
+        match = re.fullmatch(r"(\d{4}\.\d{2}\.\d{2})\.([1-9][0-9]*)", suffix, re.ASCII)
+        require(match, "invalid release tag")
+        try:
+            return datetime.strptime(match[1], "%Y.%m.%d").date(), int(match[2])
+        except ValueError:
+            raise Failure("invalid release date") from None
+
+    def next_tag(self, reserved, now):
+        revisions = [rev for day, rev in map(self.tag_order, reserved) if day == now.date()]
+        return f"{self.provider}-{now:%Y.%m.%d}.{max(revisions, default=0) + 1}"
+
+    def parse_manifest(self, data, tag=None):
+        try:
+            value = json.loads(data.decode("utf-8"))
+        except ValueError:
+            raise Failure("invalid manifest JSON") from None
+        require(
+            isinstance(value, dict)
+            and set(value) == {"schema", "provider", "tag", *self.filenames}
+            and type(value["schema"]) is int
+            and value["schema"] == 1
+            and value["provider"] == self.provider
+            and (tag is None or value["tag"] == tag),
+            "invalid release manifest",
+        )
+        self.tag_order(value["tag"])
+        for key in self.filenames:
+            record = value[key]
+            require(
+                isinstance(record, dict)
+                and set(record) == {"build_epoch", "size", self.archive_hash, "mmdb_sha256"}
+                and type(record["build_epoch"]) is int and record["build_epoch"] > 0
+                and type(record["size"]) is int and 0 < record["size"] <= self.archive_limit
+                and all(
+                    isinstance(record[field], str) and re.fullmatch("[0-9a-f]{64}", record[field])
+                    for field in (self.archive_hash, "mmdb_sha256")
+                ),
+                f"invalid {key} manifest record",
+            )
+        return value
+
+    def verified_archive(self, directory, manifest, key, now):
+        path = directory / self.filenames[key]
+        record = manifest[key]
+        github.public_asset(manifest["tag"], path.name, path, record["size"])
+        require(digest(path) == record[self.archive_hash], f"{key} archive checksum mismatch")
+        require(self.inspect(path, key, now) == record, f"{key} database mismatch")
+        return path
+
+    def public_manifest(self, release, directory):
+        require(release.get("immutable") is True and not release["draft"], "expected an immutable release")
+        tag = release["tag_name"]
+        self.tag_order(tag)
+        path = directory / MANIFEST
+        github.public_asset(tag, MANIFEST, path, MANIFEST_LIMIT)
+        return path.read_bytes()
+
+    def verify_release(self, release, directory, prior, now, expected=None):
+        raw = self.public_manifest(release, directory)
+        require(expected is None or raw == expected, "public manifest differs from draft")
+        manifest = self.parse_manifest(raw, release["tag_name"])
+        advanced = False
+        for key in self.filenames:
+            self.verified_archive(directory, manifest, key, now)
+            if not prior or manifest[key]["build_epoch"] > prior[key]["build_epoch"]:
+                advanced = True
+            else:
+                require(manifest[key] == prior[key], f"{key} conflict in pending release")
+        require(advanced, "pending release has no newer data")
+        return raw, manifest
+
+    def select_archives(self, source, directory, prior, now):
+        records = {}
+        failures = []
+        paths = []
+        for key, name in self.filenames.items():
+            path = source / name
+            old = prior[key] if prior else None
+            try:
+                require(path.is_file(), "download unavailable")
+                record = self.inspect(path, key, now)
+                if old:
+                    require(record["build_epoch"] >= old["build_epoch"], "older build")
+                    if record["build_epoch"] == old["build_epoch"]:
+                        require(record["mmdb_sha256"] == old["mmdb_sha256"], "different data at the same build time")
+                        continue
+                records[key] = record
+                paths.append(path)
+            except Failure as error:
+                failures.append(f"{key} rejected ({error})")
+
+        if not prior:
+            require(not failures, ", ".join(failures))
+        elif records:
+            for key in self.filenames.keys() - records.keys():
+                paths.append(self.verified_archive(directory, prior, key, now))
+                records[key] = prior[key]
+        else:
+            records = {key: prior[key] for key in self.filenames}
+        return records, paths, failures
+
+    def current(self, records, now):
+        cutoff = self.cutoff(now)
+        return all(records[key]["build_epoch"] >= cutoff for key in self.filenames)
+
+    def run(self, source: Path, directory: Path, now: datetime, *, target: str | None):
+        previous, _ = github.read_feed(self.provider)
+        releases, reserved = github.inventory(self.provider)
+        prior = None
+        if previous is not None:
+            prior = self.parse_manifest(previous)
+            tag = prior["tag"]
+            require(tag in releases, "feed points to a missing release")
+            require(self.public_manifest(releases[tag], directory) == previous, "feed differs from the published manifest")
+        pending = [tag for tag in releases if not prior or self.tag_order(tag) > self.tag_order(prior["tag"])]
+        require(len(pending) <= 1, "multiple pending releases need maintainer review")
+        if pending:
+            require(target, "pending release needs a publishing run to recover the feed")
+            raw, prior = self.verify_release(releases[pending[0]], directory, prior, now)
+            # An old first release can supply a current edition, but the first feed needs both.
+            if previous is not None or self.current(prior, now):
+                github.update_feed(self.provider, previous, raw, prior["tag"])
+                previous = raw
+
+        records, paths, failures = self.select_archives(source, directory, prior, now)
+        alert = self.alert_cutoff(now)
+        failures.extend(f"{key} build overdue" for key in self.filenames if records[key]["build_epoch"] < alert)
+        if previous is None and not self.current(records, now):
+            print("Waiting for two current databases before the first release.")
+            return failures
+        if not paths:
+            print("No new database builds.")
+            return failures
+
+        tag = self.next_tag(reserved, now)
+        require(not prior or self.tag_order(tag) > self.tag_order(prior["tag"]), "publication date regressed")
+        manifest = {"schema": 1, "provider": self.provider, "tag": tag, **records}
+        raw = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
+        path = directory / MANIFEST
+        path.write_bytes(raw)
+        print("Candidate", tag)
+        notes = self.notes(records)
+        print(notes)
+        if target:
+            release = github.publish(tag, [*paths, path], notes, target)
+            self.verify_release(release, directory, prior, now, raw)
+            github.update_feed(self.provider, previous, raw, tag)
+            print("Updated feed to", tag)
+        return failures
