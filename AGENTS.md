@@ -28,6 +28,8 @@ Use `uv` to update [uv.lock](uv.lock) and commit it with dependency changes.
 - [publisher/mmdb.py](publisher/mmdb.py) checks database metadata and sample IPv4 and IPv6 lookups.
 - [publisher/release.py](publisher/release.py) applies each edition's cutoffs, validates manifests and recovers pending releases.
 - [publisher/github.py](publisher/github.py) reads and writes releases and feeds. It downloads public assets without credentials.
+- [pages/build.py](pages/build.py) checks each feed against its immutable release and builds the public site.
+  Keep each provider's HTML attribution beside its release notice. Follow the [provider setup steps](README.md#add-a-provider).
 - Each provider controls scheduling and permissions in its own workflow, such as [IP2Location](.github/workflows/ip2location.yml).
   Pin actions to full commit SHAs. Set `persist-credentials: false` on checkout.
   Pass vendor credentials only to the download step. Pass the GitHub write token only to the release script.

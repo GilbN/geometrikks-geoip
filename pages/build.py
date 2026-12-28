@@ -7,17 +7,17 @@ from html import escape
 from importlib import import_module
 from pathlib import Path
 from string import Template
+from tempfile import TemporaryDirectory
 
+from publisher import github
 from publisher.files import MANIFEST, MANIFEST_LIMIT, Failure, Record, require
-from publisher.github import REPO
 from publisher.release import Publisher
 
 ROOT = Path(__file__).parent
-RELEASES = f"https://github.com/{REPO}/releases"
-PROVIDERS = {
-    "ip2location": "IP2Location LITE",
-    "maxmind": "MaxMind GeoLite2",
-}
+RELEASES = f"https://github.com/{github.REPO}/releases"
+PROVIDERS = {"ip2location": "IP2Location LITE"}
+if (ROOT.parent / "maxmind" / "publish.py").is_file():
+    PROVIDERS["maxmind"] = "MaxMind GeoLite2"
 EDITIONS = {"city": "City", "asn": "ASN"}
 
 
@@ -29,7 +29,7 @@ def render(template: str, **values: str) -> str:
 def deadlines(publisher: Publisher, key: str, epoch: int) -> tuple[datetime, datetime]:
     """Find when this build stops being current and when the publisher would flag a delay.
 
-    Both providers change cutoffs on whole UTC hours, including US daylight saving transitions.
+    Provider cutoffs change on whole UTC hours, including US daylight saving transitions.
     """
     hour = datetime.fromtimestamp(epoch, UTC).replace(minute=0, second=0, microsecond=0)
     due = None
@@ -64,26 +64,31 @@ def edition(publisher: Publisher, tag: str, key: str, record: Record) -> str:
 
 
 def build(source: Path, output: Path) -> None:
-    """Validate the feeds and write their exact bytes and the index into a new directory."""
+    """Match feeds to immutable releases before copying their exact bytes to the site."""
     sections: list[str] = []
     shutil.copytree(ROOT / "static", output)
     for provider, title in PROVIDERS.items():
         path = source / provider / MANIFEST
-        if not path.exists():
+        require(not path.parent.is_symlink() and not path.is_symlink(), "unexpected feed link")
+        if not path.parent.exists():
             continue
-        require(not path.is_symlink() and not path.parent.is_symlink(), "unexpected feed link")
+        require(path.is_file(), "invalid feed file")
         require(path.stat().st_size <= MANIFEST_LIMIT, "manifest exceeds size limit")
         raw = path.read_bytes()
         publisher: Publisher = import_module(f"{provider}.publish").publisher
         manifest = publisher.parse_manifest(raw)
         tag = manifest.tag
+        release = github.release_by_tag(tag)
+        with TemporaryDirectory() as directory:
+            published = publisher.public_manifest(release, Path(directory))
+        require(published == raw, "feed differs from the published manifest")
         rows = []
         checksums = []
         for key, label in EDITIONS.items():
             record = manifest.records[key]
             rows.append(edition(publisher, tag, key, record))
             for kind, digest in (("archive", record.archive_sha256), ("MMDB", record.mmdb_sha256)):
-                checksums.append(render("checksum.html", label=f"{label} {kind}", digest=digest))
+                checksums.append(render("checksum.html", title=title, label=f"{label} {kind}", digest=digest))
         sections.append(
             render(
                 "provider.html",
@@ -94,7 +99,7 @@ def build(source: Path, output: Path) -> None:
                 manifest=f"{provider}/{MANIFEST}",
                 rows="".join(rows),
                 checksums="".join(checksums),
-                notice=(ROOT / f"{provider}.html").read_text(encoding="utf-8"),
+                notice=(ROOT.parent / provider / "notice.html").read_text(encoding="utf-8"),
             )
         )
         (output / provider).mkdir()

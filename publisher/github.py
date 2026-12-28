@@ -87,6 +87,13 @@ def api(
     return pages
 
 
+def release_by_tag(tag: str) -> Release:
+    """Fetch a release by its validated tag. Fail if GitHub returns a different tag."""
+    release = cast(Release, api(f"releases/tags/{tag}"))
+    require(release["tag_name"] == tag, "unexpected release tag")
+    return release
+
+
 def inventory(provider: str) -> tuple[dict[str, Release], set[str]]:
     """Return published releases and all reserved tags, including drafts, for one provider."""
     prefix = provider + "-"

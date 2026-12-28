@@ -11,6 +11,8 @@ function refreshStatus() {
 refreshStatus();
 setInterval(refreshStatus, 60000);
 
+const announcement = document.querySelector(".announcement");
+let announceTimer;
 for (const button of document.querySelectorAll("button")) {
   button.hidden = false;
   const source = button.previousElementSibling;
@@ -25,7 +27,9 @@ for (const button of document.querySelectorAll("button")) {
       selection.selectAllChildren(source);
       button.textContent = document.execCommand("copy") ? "Copied" : "Selected";
     }
-    document.querySelector(".announcement").textContent = button.textContent;
+    clearTimeout(announceTimer);
+    announcement.textContent = "";
+    announceTimer = setTimeout(() => { announcement.textContent = button.textContent; }, 50);
     clearTimeout(timer);
     timer = setTimeout(() => { button.textContent = label; }, 2200);
   });

@@ -5,6 +5,9 @@ on:
     branches-ignore: [feeds]
     paths:
       - pages/**
+      - publisher/**
+      - ip2location/**
+      - maxmind/**
       - .github/workflows/pages.yml
   workflow_dispatch:
   # The publisher can advance a feed even if a late edition fails the run.
@@ -46,6 +49,8 @@ jobs:
           enable-cache: false
       - run: uv sync --locked --no-dev
       - run: uv run --no-sync python -m pages.build feed-input _site
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
 
   deploy:
