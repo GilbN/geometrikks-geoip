@@ -26,7 +26,6 @@ class Publisher:
     provider: str
     filenames: dict[str, str]
     archive_limit: int
-    archive_hash: str
     inspect: Callable[[Path, str, datetime], Record]
     cutoff: Callable[[str, datetime], float]
     alert_cutoff: Callable[[str, datetime], float]
@@ -56,7 +55,7 @@ class Publisher:
             value[key] = {
                 "build_epoch": record.build_epoch,
                 "size": record.size,
-                self.archive_hash: record.archive_sha256,
+                "archive_sha256": record.archive_sha256,
                 "mmdb_sha256": record.mmdb_sha256,
             }
         raw = (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
@@ -85,21 +84,21 @@ class Publisher:
             record = value[key]
             require(
                 isinstance(record, dict)
-                and set(record) == {"build_epoch", "size", self.archive_hash, "mmdb_sha256"}
+                and set(record) == {"build_epoch", "size", "archive_sha256", "mmdb_sha256"}
                 and type(record["build_epoch"]) is int
                 and record["build_epoch"] > 0
                 and type(record["size"]) is int
                 and 0 < record["size"] <= self.archive_limit
                 and all(
                     isinstance(record[field], str) and re.fullmatch("[0-9a-f]{64}", record[field])
-                    for field in (self.archive_hash, "mmdb_sha256")
+                    for field in ("archive_sha256", "mmdb_sha256")
                 ),
                 f"invalid {key} manifest record",
             )
             records[key] = Record(
                 build_epoch=record["build_epoch"],
                 size=record["size"],
-                archive_sha256=record[self.archive_hash],
+                archive_sha256=record["archive_sha256"],
                 mmdb_sha256=record["mmdb_sha256"],
             )
         return Manifest(value["tag"], records)

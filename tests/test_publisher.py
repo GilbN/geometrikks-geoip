@@ -1,6 +1,7 @@
 """Exercise independent City and ASN schedules with a synthetic tar.gz provider."""
 
 import io
+import json
 import tarfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -29,7 +30,6 @@ example = Publisher(
     provider="example",
     filenames={key: f"{key}.tar.gz" for key in DATABASES},
     archive_limit=1024 * 1024,
-    archive_hash="tar_gz_sha256",
     inspect=inspect,
     cutoff=lambda key, now: (now - MAX_AGE[key]).timestamp(),
     alert_cutoff=lambda key, now: (now - MAX_AGE[key] - DAY).timestamp(),
@@ -58,6 +58,7 @@ class ScheduleTests(GitHubWorkspace):
         self.assertEqual(self.run_publisher(example, NOW), [])
         feed = self.feeds["example/" + MANIFEST]
         self.assertEqual(feed, self.assets["example-2026.12.15.1", MANIFEST])
+        self.assertIn("archive_sha256", json.loads(feed)["city"])
         self.assertEqual(self.run_publisher(example, NOW + 3 * DAY), ["asn build overdue"])
         self.assertEqual(self.updates, ["example-2026.12.15.1"])
 

@@ -215,6 +215,18 @@ class PublisherTests(GitHubWorkspace):
         self.assertEqual(self.feed, original)
         self.assertEqual(original, self.assets["ip2location-2026.12.01.1", MANIFEST])
 
+    def test_manifest_archive_digest(self) -> None:
+        """Check each archive digest and reject the old ZIP field name."""
+        self.check()
+        for key, edition in EDITIONS.items():
+            manifest = json.loads(self.feed)
+            record = manifest[key]
+            data = self.assets[manifest["tag"], edition.filename]
+            self.assertEqual(record["archive_sha256"], hashlib.sha256(data).hexdigest())
+            record["zip_sha256"] = record.pop("archive_sha256")
+            with self.assertRaisesRegex(Failure, f"invalid {key} manifest record"):
+                publisher.parse_manifest(json.dumps(manifest).encode())
+
     def test_incomplete_first_run(self) -> None:
         """Leave the feed empty if the first download lacks ASN."""
         (self.source / ASN.filename).unlink()
@@ -372,7 +384,6 @@ class PublisherTests(GitHubWorkspace):
         other = replace(
             publisher,
             provider="ip2location-lite",
-            archive_hash="archive_sha256",
             notes=lambda records: "Example provider",
         )
         self.assertEqual(self.run_publisher(other, FIRST), [])

@@ -35,7 +35,6 @@ publisher = Publisher(
     provider="ip2location",
     filenames={key: edition.filename for key, edition in EDITIONS.items()},
     archive_limit=ZIP_LIMIT,
-    archive_hash="zip_sha256",
     inspect=lambda path, key, now: inspect_zip(path, EDITIONS[key], now),
     cutoff=lambda key, now: cutoff(now),
     alert_cutoff=lambda key, now: cutoff(now - DAY),

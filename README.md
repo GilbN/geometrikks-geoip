@@ -21,7 +21,7 @@ GitHub's Latest label can refer to a different provider.
 Check for schema `1`, provider `ip2location` and a tag of the form
 `ip2location-YYYY.MM.DD.N`. The date is the UTC publication date. The revision starts at 1 each day.
 Each record has its own MMDB build time in Unix seconds (`build_epoch`), ZIP size in bytes
-(`size`) and SHA-256 digests (`zip_sha256` and `mmdb_sha256`).
+(`size`) and SHA-256 digests for the archive (`archive_sha256`) and extracted database (`mmdb_sha256`).
 
 Check the archive size and digest before extraction. Check the extracted MMDB digest before use.
 The hashes detect corruption. You trust GitHub and the maintainers of this repository for the files and manifest.
