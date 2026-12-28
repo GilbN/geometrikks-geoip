@@ -2,6 +2,7 @@
 
 import base64
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import NotRequired, TypedDict, cast
@@ -44,6 +45,11 @@ class Tree(TypedDict):
 
     truncated: bool
     tree: list[TreeEntry]
+
+
+def is_manual_run() -> bool:
+    """Return whether a workflow dispatch started this run."""
+    return os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
 
 
 def gh(*args: str, payload: bytes | None = None) -> bytes:

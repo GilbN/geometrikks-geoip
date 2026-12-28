@@ -66,5 +66,6 @@ jobs:
       - name: Check archives and reconcile the release feed
         env:
           GH_TOKEN: ${{ github.token }}
+          # Scheduled runs need an existing feed to publish updates.
           MODE: ${{ (github.event_name == 'schedule' || inputs.publish) && 'publish' || 'check' }}
         run: uv run --no-sync python -m ip2location.publish "$RUNNER_TEMP" "$MODE"

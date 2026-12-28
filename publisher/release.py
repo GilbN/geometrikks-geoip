@@ -194,10 +194,13 @@ class Publisher:
         """Check the candidate files and return overdue alerts and recoverable edition errors.
 
         Raise Failure if a required check fails, such as when the first release lacks an edition.
-        With no target commit, leave GitHub unchanged. With a target, recover any pending
-        release before checking new downloads. Update the feed only after public verification.
+        Only a manual run with a target commit can create the first feed.
+        Recover pending releases before publishing new data. Check runs leave GitHub unchanged.
         """
         previous, _ = github.read_feed(self.provider)
+        if previous is None and target and not github.is_manual_run():
+            print("Checking files only. Run the workflow with Publish selected to create the first feed.")
+            target = None
         releases, reserved = github.inventory(self.provider)
         prior = None
         if previous is not None:
@@ -211,7 +214,7 @@ class Publisher:
         pending = [tag for tag in releases if not prior or self.tag_order(tag) > self.tag_order(prior.tag)]
         require(len(pending) <= 1, "multiple pending releases need maintainer review")
         if pending:
-            require(target, "pending release needs a publishing run to recover the feed")
+            require(target, "Run the workflow with Publish selected to recover the pending release.")
             raw, prior = self.verify_release(releases[pending[0]], directory, prior, now)
             # An older release can supply one current edition while the others catch up.
             if previous is not None or self.current(prior.records, now):

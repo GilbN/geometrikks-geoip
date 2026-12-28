@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import os
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -82,6 +83,7 @@ class GitHubWorkspace(Workspace):
         self.fail_upload = False
         self.unavailable_asset: str | None = None
         self.updates: list[str] = []
+        self.enterContext(patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch"))
         self.enterContext(patch.object(github, "api", self.api))
         self.enterContext(patch.object(github, "gh", self.upload))
         self.enterContext(patch.object(github, "download", self.public))

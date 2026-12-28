@@ -28,7 +28,8 @@ The hashes detect corruption. You trust GitHub and the maintainers of this repos
 
 ## Set up the publisher
 
-Only maintainers need these steps. Adding the token lets scheduled runs publish releases.
+Only maintainers need these steps. Scheduled runs check the files until you publish the first feed manually.
+After that, scheduled runs publish updates automatically.
 
 1. Enable [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
    in the [repository settings](https://github.com/GilbN/geometrikks-geoip/settings) before the first publication.
@@ -61,7 +62,8 @@ even when the other database ships. Unchanged builds produce no new release.
 - Check failed runs in Actions. Enable GitHub Actions failure notifications for the maintainer.
 - If a draft upload fails, check for an incomplete draft before rerunning. Keep published tags intact.
 - If the public download or feed update fails, the previous feed stays current.
-  Run again with **Publish** selected to verify the pending release and finish the update.
+  If the first feed is missing, run the workflow again with **Publish** selected to recover the pending release.
+  For later releases, the next scheduled run can retry the update.
   Check any conflicting hashes or multiple pending tags before proceeding.
 - Check the workflow and release dates monthly. GitHub can
   [disable scheduled runs after 60 days of inactivity](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).

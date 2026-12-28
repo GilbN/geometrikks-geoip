@@ -35,7 +35,8 @@ Keep credentials, notices, tags and feed paths separate. Check redistribution an
 ## Release rules
 
 1. Preserve the original archives and their license files. Never log tokens or signed download URLs.
-2. Require current City and ASN files for the first feed. For later releases, follow the [late file and recovery rules](README.md#late-files-and-failed-runs).
+2. Require a manual run with **Publish** selected and current City and ASN files to create the first feed.
+   For later releases, follow the [late file and recovery rules](README.md#late-files-and-failed-runs).
 3. Use the provider's [manifest](README.md#find-a-release) to identify a release.
    Set `make_latest` to `"false"` when publishing. GitHub's Latest label spans all providers.
 4. Verify the immutable release and download its assets anonymously before updating `feeds`.

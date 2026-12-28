@@ -215,6 +215,36 @@ class PublisherTests(GitHubWorkspace):
         self.assertEqual(self.feed, original)
         self.assertEqual(original, self.assets["ip2location-2026.12.01.1", MANIFEST])
 
+    def test_schedule_waits_for_manual_first_feed(self) -> None:
+        """Check the downloads on schedule and publish updates after the first manual run."""
+        with patch.dict(os.environ, GITHUB_EVENT_NAME="schedule"):
+            self.assertEqual(self.check(), [])
+            self.assertFalse(self.releases)
+            self.assertFalse(self.feeds)
+            (self.source / ASN.filename).unlink()
+            with self.assertRaisesRegex(Failure, "asn rejected"):
+                self.check()
+
+        archive(self.source, ASN, FIRST)
+        self.assertEqual(self.check(), [])
+        archive(self.source, CITY, MID)
+        with patch.dict(os.environ, GITHUB_EVENT_NAME="schedule"):
+            self.assertEqual(self.check(MID), [])
+        self.assertEqual(self.updates, ["ip2location-2026.12.01.1", "ip2location-2026.12.15.1"])
+
+    def test_first_feed_recovery_requires_manual_publication(self) -> None:
+        """Keep the first release pending until a maintainer retries with Publish selected."""
+        self.fail_feed = True
+        with self.assertRaisesRegex(Failure, "branch moved"):
+            self.check()
+        self.fail_feed = False
+        with patch.dict(os.environ, GITHUB_EVENT_NAME="schedule"), self.assertRaisesRegex(Failure, "Publish"):
+            self.check()
+        self.assertFalse(self.feeds)
+        self.assertEqual(self.check(), [])
+        self.assertEqual(self.updates, ["ip2location-2026.12.01.1"])
+        self.assertEqual(len(self.releases), 1)
+
     def test_manifest_archive_digest(self) -> None:
         """Check each archive digest and reject the old ZIP field name."""
         self.check()
@@ -316,7 +346,8 @@ class PublisherTests(GitHubWorkspace):
             self.check(MID)
         self.assertEqual(old, self.feed)
         self.fail_feed = False
-        self.assertEqual(self.check(MID), [])
+        with patch.dict(os.environ, GITHUB_EVENT_NAME="schedule"):
+            self.assertEqual(self.check(MID), [])
         self.assertEqual(len(self.releases), 2)
         self.assertEqual(json.loads(self.feed)["tag"], "ip2location-2026.12.15.1")
 
