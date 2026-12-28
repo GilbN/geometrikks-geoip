@@ -78,6 +78,8 @@ Pass the configured publisher to [main](publisher/cli.py) for the `check` and `p
 If the vendor requires an authorization header, pass a `Request` to [download](publisher/files.py).
 The downloader sends the header only on the first request.
 List any vendor query parameters that carry credentials in `credential_fields`.
+The downloader rejects redirects that repeat those names or their original values.
+It also checks for the vendor token, authorization value and decoded Basic password.
 
 Set `cutoff` and `alert_cutoff` for each edition. Both functions take the edition key and the current UTC time.
 Return the earliest acceptable build time in Unix seconds. The first feed requires every edition to meet its cutoff.

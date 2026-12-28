@@ -3,6 +3,7 @@
 import io
 import json
 import tarfile
+from base64 import b64encode
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -46,7 +47,7 @@ class DownloadTests(Workspace):
     def test_authorization_stays_on_first_request(self, factory: MagicMock) -> None:
         """Follow relative and absolute redirects without sending the original header."""
         request = Request("https://vendor.test/files/archive")
-        request.add_unredirected_header("Authorization", "Basic encoded")
+        request.add_unredirected_header("Authorization", "Basic " + b64encode(b"user:fixture-key").decode())
         signed = "https://storage.test/file?signature=temporary"
         opener = factory.return_value
         opener.open.side_effect = [
@@ -66,7 +67,7 @@ class DownloadTests(Workspace):
     def test_rejects_credentials_in_redirects(self, factory: MagicMock) -> None:
         """Reject reflected credentials and vendor query fields even on later redirects."""
         request = Request("https://vendor.test/file")
-        request.add_unredirected_header("Authorization", "Basic encoded")
+        request.add_unredirected_header("Authorization", "Bearer encoded")
         storage = "https://storage.test/file"
         opener = factory.return_value
         for query in ("auth=%65ncoded", "Authorization=other", "API_KEY=other", "key=secret"):
@@ -85,6 +86,32 @@ class DownloadTests(Workspace):
                     credential_fields=("api_key",),
                 )
             self.assertEqual(opener.open.call_count, 2)
+
+    @patch("publisher.files.build_opener")
+    def test_redirect_cannot_move_credentials_to_another_field_or_path(self, factory: MagicMock) -> None:
+        """Reject Basic passwords and query values even when the redirect changes their names."""
+        url = "https://vendor.test/file?Api_Key=one%2Btwo&api_key=three+four"
+        request = Request(url)
+        credentials = b64encode(b"user:fixture:key").decode()
+        request.add_unredirected_header("Authorization", f"Basic {credentials}")
+        opener = factory.return_value
+        for initial, location in (
+            (url, "/one%2Btwo/archive"),
+            (request, "/file?alias=three+four"),
+            (request, "/file?alias=fixture%3Akey"),
+            (request, f"/file?alias={credentials}"),
+        ):
+            with self.subTest(location=location):
+                opener.open.reset_mock()
+                opener.open.side_effect = [
+                    redirect(url, "https://storage.test" + location),
+                    Response(b"archive"),
+                ]
+                with self.assertRaisesRegex(Failure, "^unsafe redirect$"):
+                    download(
+                        initial, self.source / "file", 10, {"storage.test"}, credential_fields=("api_key",)
+                    )
+                opener.open.assert_called_once()
 
 
 class ScheduleTests(GitHubWorkspace):

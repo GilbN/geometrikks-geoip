@@ -201,7 +201,7 @@ class GitHubWorkspace(Workspace):
     def check_cli_modes(self, module: str) -> None:
         """Run a provider entry point and check which arguments permit publication."""
         for mode, sha, success in (
-            ("check", "", True),
+            ("check", "test-commit", True),
             ("publish", "", False),
             ("publish", "test-commit", True),
             ("invalid", "", False),
@@ -217,6 +217,6 @@ class GitHubWorkspace(Workspace):
                 runpy.run_module(module, run_name="__main__")
             self.assertEqual(caught.exception.code, not success)
             if success:
-                self.assertEqual(run.call_args.kwargs["target"], sha or None)
+                self.assertEqual(run.call_args.kwargs["target"], sha if mode == "publish" else None)
             else:
                 run.assert_not_called()

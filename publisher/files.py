@@ -1,12 +1,13 @@
 """Download files from trusted hosts without including request URLs in errors."""
 
 import hashlib
+from base64 import b64decode
 from dataclasses import dataclass
 from http.client import HTTPException, HTTPMessage
 from pathlib import Path
 from typing import IO
 from urllib.error import HTTPError
-from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
+from urllib.parse import parse_qsl, unquote, unquote_plus, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 MANIFEST = "manifest-v1.json"
@@ -52,6 +53,40 @@ class NoRedirect(HTTPRedirectHandler):
         return
 
 
+def _redirect_credentials(
+    url: str | Request, token: str | None, credential_fields: tuple[str, ...]
+) -> tuple[set[str], set[str]]:
+    """Collect field names and secret values that must stay out of redirect URLs."""
+    fields = {field.lower() for field in credential_fields}
+    secrets: set[str] = set()
+    if token:
+        fields.add("token")
+        secrets.add(token)
+    if isinstance(url, Request):
+        authorization = url.get_header("Authorization")
+        if authorization:
+            fields.add("authorization")
+            scheme, _, value = authorization.strip().partition(" ")
+            value = value.strip()
+            require(value, "invalid authorization header")
+            secrets.add(value)
+            if scheme.lower() == "basic":
+                try:
+                    credentials = b64decode(value, validate=True).decode()
+                except ValueError:
+                    raise Failure("invalid Basic credentials") from None
+                _, separator, password = credentials.partition(":")
+                require(separator, "invalid Basic credentials")
+                if password:
+                    secrets.add(password)
+        url = url.full_url
+    if fields:
+        secrets.update(
+            value for key, value in parse_qsl(urlsplit(url).query) if key.lower() in fields and value
+        )
+    return fields, secrets
+
+
 def download(
     url: str | Request,
     path: Path,
@@ -66,18 +101,11 @@ def download(
     The caller supplies a trusted URL or an authenticated initial request.
     Follow redirects with fresh requests to allowed HTTPS hosts only.
     Reject redirects that echo the vendor token or authorization credentials.
-    Use credential_fields to block additional query parameters by name.
+    Block the names and initial values of query parameters in credential_fields.
     """
     opener = build_opener(NoRedirect)
-    authorization = url.get_header("Authorization") if isinstance(url, Request) else None
-    secrets = [token] if token else []
-    fields = {field.lower() for field in credential_fields}
-    if token:
-        fields.add("token")
-    if authorization:
-        secrets.append(authorization.rpartition(" ")[-1])
-        fields.add("authorization")
     try:
+        fields, secrets = _redirect_credentials(url, token, credential_fields)
         for hop in range(6):
             try:
                 response = opener.open(url, timeout=60)
@@ -94,8 +122,9 @@ def download(
                     require(parsed.scheme == "https" and parsed.netloc in hosts, "unexpected redirect host")
                     if fields:
                         decoded = unquote(url)
+                        query = unquote_plus(parsed.query)
                         require(
-                            all(secret not in decoded for secret in secrets)
+                            all(secret not in decoded and secret not in query for secret in secrets)
                             and all(
                                 key.lower() not in fields
                                 for key, _ in parse_qsl(parsed.query, keep_blank_values=True)
