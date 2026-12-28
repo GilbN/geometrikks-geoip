@@ -15,6 +15,8 @@ MANIFEST_LIMIT = 64 * 1024
 
 @dataclass(frozen=True)
 class Record:
+    """The build time, archive size and SHA-256 hashes for one edition."""
+
     build_epoch: int
     size: int
     archive_sha256: str
@@ -29,23 +31,33 @@ class Failure(Exception):
 
 
 def require(condition: object, message: str) -> None:
+    """Raise Failure with a message safe for the workflow log if the check fails."""
     if not condition:
         raise Failure(message)
 
 
 def digest(path: Path) -> str:
+    """Return the file's SHA-256 digest as lowercase hexadecimal text."""
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 class NoRedirect(HTTPRedirectHandler):
+    """Leave each redirect to the downloader so it can check the destination."""
+
     def redirect_request(
         self, req: Request, fp: IO[bytes], code: int, msg: str, headers: HTTPMessage, newurl: str
     ) -> None:
-        return None
+        """Decline automatic redirects so the caller can inspect the Location header."""
+        return
 
 
 def download(url: str, path: Path, limit: int, hosts: set[str], token: str | None = None) -> None:
+    """Limit the download size and check each redirect before following it.
+
+    The caller supplies a trusted URL. Redirects must use HTTPS and an allowed host.
+    If a vendor token is present, reject redirects that would forward it.
+    """
     opener = build_opener(NoRedirect)
     try:
         for hop in range(6):

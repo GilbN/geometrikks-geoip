@@ -13,12 +13,16 @@ from .files import MANIFEST, MANIFEST_LIMIT, Failure, Record, Records, digest, r
 
 @dataclass(frozen=True)
 class Manifest:
+    """A provider's release tag and the verified metadata for each edition."""
+
     tag: str
     records: Records
 
 
 @dataclass(frozen=True)
 class Publisher:
+    """Apply one provider's archive, freshness and attribution rules to its releases and feed."""
+
     provider: str
     filenames: dict[str, str]
     archive_limit: int
@@ -29,6 +33,7 @@ class Publisher:
     notes: Callable[[Records], str]
 
     def tag_order(self, tag: str) -> tuple[date, int]:
+        """Validate the provider tag and return its date and numeric revision for sorting."""
         require(isinstance(tag, str) and tag.startswith(self.provider + "-"), "invalid release tag")
         suffix = tag.removeprefix(self.provider + "-")
         match = re.fullmatch(r"(\d{4}\.\d{2}\.\d{2})\.([1-9][0-9]*)", suffix, re.ASCII)
@@ -40,10 +45,12 @@ class Publisher:
             raise Failure("invalid release date") from None
 
     def next_tag(self, reserved: set[str], now: datetime) -> str:
+        """Choose the next revision after all published and draft tags for the UTC date."""
         revisions = [rev for day, rev in map(self.tag_order, reserved) if day == now.date()]
         return f"{self.provider}-{now:%Y.%m.%d}.{max(revisions, default=0) + 1}"
 
     def encode_manifest(self, tag: str, records: Records) -> bytes:
+        """Encode the feed as UTF-8 JSON and verify that it preserves every record before upload."""
         value: dict[str, object] = {"schema": 1, "provider": self.provider, "tag": tag}
         for key, record in records.items():
             value[key] = {
@@ -58,6 +65,7 @@ class Publisher:
         return raw
 
     def parse_manifest(self, data: bytes, tag: str | None = None) -> Manifest:
+        """Check the schema, provider, tag and edition records before using a manifest."""
         try:
             value = json.loads(data.decode("utf-8"))
         except ValueError:
@@ -97,6 +105,7 @@ class Publisher:
         return Manifest(value["tag"], records)
 
     def verified_archive(self, directory: Path, manifest: Manifest, key: str, now: datetime) -> Path:
+        """Download the original archive by tag and verify it against its manifest record."""
         path = directory / self.filenames[key]
         record = manifest.records[key]
         github.public_asset(manifest.tag, path.name, path, record.size)
@@ -105,6 +114,7 @@ class Publisher:
         return path
 
     def public_manifest(self, release: github.Release, directory: Path) -> bytes:
+        """Read the public manifest bytes only from a published, immutable release."""
         require(release.get("immutable") is True and not release["draft"], "expected an immutable release")
         tag = release["tag_name"]
         self.tag_order(tag)
@@ -120,6 +130,11 @@ class Publisher:
         now: datetime,
         expected: bytes | None = None,
     ) -> tuple[bytes, Manifest]:
+        """Check the public manifest and archives before updating the feed.
+
+        At least one edition must advance. Each other edition must match its previous record.
+        Return the exact public bytes and the parsed manifest.
+        """
         raw = self.public_manifest(release, directory)
         require(expected is None or raw == expected, "public manifest differs from draft")
         manifest = self.parse_manifest(raw, release["tag_name"])
@@ -136,6 +151,11 @@ class Publisher:
     def select_archives(
         self, source: Path, directory: Path, prior: Manifest | None, now: datetime
     ) -> tuple[Records, list[Path], list[str]]:
+        """Return edition records, files to upload and any download or validation failures.
+
+        If any edition advances, reuse verified archives for the other editions.
+        An empty file list means no release is necessary.
+        """
         records: Records = {}
         failures: list[str] = []
         paths: list[Path] = []
@@ -168,10 +188,16 @@ class Publisher:
         return records, paths, failures
 
     def current(self, records: Records, now: datetime) -> bool:
+        """Return whether every edition meets the provider's cutoff for the first release."""
         cutoff = self.cutoff(now)
         return all(records[key].build_epoch >= cutoff for key in self.filenames)
 
     def run(self, source: Path, directory: Path, now: datetime, *, target: str | None) -> list[str]:
+        """Check the candidate files and return any failures the workflow must report.
+
+        With no target commit, leave GitHub unchanged. With a target, recover any pending
+        release before checking new downloads. Update the feed only after public verification.
+        """
         previous, _ = github.read_feed(self.provider)
         releases, reserved = github.inventory(self.provider)
         prior = None

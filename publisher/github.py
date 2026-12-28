@@ -13,12 +13,16 @@ ASSET_HOSTS = {"github.com", "release-assets.githubusercontent.com", "objects.gi
 
 
 class Asset(TypedDict):
+    """GitHub's filename, byte count and digest for an uploaded file."""
+
     name: str
     size: int
     digest: str
 
 
 class Release(TypedDict):
+    """The GitHub release fields used to verify a draft or published tag."""
+
     id: int
     tag_name: str
     draft: bool
@@ -27,6 +31,8 @@ class Release(TypedDict):
 
 
 class TreeEntry(TypedDict):
+    """The Git tree fields used to locate and check a feed file."""
+
     path: str
     mode: str
     size: int
@@ -34,11 +40,14 @@ class TreeEntry(TypedDict):
 
 
 class Tree(TypedDict):
+    """The feed branch entries and GitHub's indicator for an incomplete listing."""
+
     truncated: bool
     tree: list[TreeEntry]
 
 
 def gh(*args: str, payload: bytes | None = None) -> bytes:
+    """Run the GitHub CLI without exposing command arguments or error output on failure."""
     try:
         return subprocess.run(
             ["gh", *args],
@@ -54,6 +63,7 @@ def gh(*args: str, payload: bytes | None = None) -> bytes:
 def api(
     endpoint: str, method: str = "GET", fields: dict[str, str | bool] | None = None, *, paginate: bool = False
 ) -> object:
+    """Call the repository API and return decoded JSON. Combine paginated lists into one list."""
     args = ["api", f"repos/{REPO}/{endpoint}", "--method", method]
     if paginate:
         args.extend(["--paginate", "--slurp"])
@@ -72,6 +82,7 @@ def api(
 
 
 def inventory(provider: str) -> tuple[dict[str, Release], set[str]]:
+    """Return published releases and all reserved tags, including drafts, for one provider."""
     prefix = provider + "-"
     releases: dict[str, Release] = {}
     reserved: set[str] = set()
@@ -91,6 +102,7 @@ def inventory(provider: str) -> tuple[dict[str, Release], set[str]]:
 
 
 def read_feed(provider: str) -> tuple[bytes | None, str | None]:
+    """Return the manifest bytes and blob SHA, or two None values if the file is absent."""
     tip = cast(dict[str, dict[str, str]], api("git/ref/heads/feeds"))["object"]["sha"]
     tree = cast(Tree, api(f"git/trees/{tip}?recursive=1"))
     require(not tree["truncated"], "incomplete feeds tree")
@@ -104,6 +116,11 @@ def read_feed(provider: str) -> tuple[bytes | None, str | None]:
 
 def update_feed(provider: str, previous: bytes | None, manifest: bytes, tag: str) -> None:
     # The Contents API checks the old blob SHA and preserves other providers' files.
+    """Replace the provider's manifest only if its previous contents still match.
+
+    Retry a failed write against the latest branch tip. If another run already wrote
+    the same manifest, leave it in place.
+    """
     for attempt in range(3):
         current, sha = read_feed(provider)
         if current == manifest:
@@ -125,10 +142,12 @@ def update_feed(provider: str, previous: bytes | None, manifest: bytes, tag: str
 
 
 def public_asset(tag: str, name: str, path: Path, limit: int) -> None:
+    """Download a tagged asset without credentials to check public access."""
     download(f"https://github.com/{REPO}/releases/download/{tag}/{name}", path, limit, ASSET_HOSTS)
 
 
 def check_assets(release: Release, paths: list[Path]) -> None:
+    """Compare every uploaded filename, size and SHA-256 digest with the local files."""
     require(len(release["assets"]) == len(paths), "incomplete draft")
     expected = {path.name: (path.stat().st_size, "sha256:" + digest(path)) for path in paths}
     actual = {asset["name"]: (asset["size"], asset["digest"]) for asset in release["assets"]}
@@ -136,6 +155,10 @@ def check_assets(release: Release, paths: list[Path]) -> None:
 
 
 def publish(tag: str, paths: list[Path], notes: str, target: str) -> Release:
+    """Upload and verify the draft assets before publishing the release at the target commit.
+
+    If an upload or check fails, delete the draft only if GitHub still reports it as a draft.
+    """
     draft = cast(
         Release,
         api(

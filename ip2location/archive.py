@@ -19,6 +19,8 @@ ZIP_LIMIT = 128 * MIB
 
 @dataclass(frozen=True)
 class Edition:
+    """The vendor package code, ZIP filename and MMDB type for one database."""
+
     package: str
     filename: str
     database_type: str
@@ -31,6 +33,7 @@ EDITIONS = {
 
 
 def check_notices(notices: dict[str, bytes]) -> None:
+    """Require a README, Hexasoft copyright notice and CC BY-SA 4.0 license."""
     text = b"\n".join(notices.values()).lower()
     require(any("readme" in name for name in notices), "missing README")
     require(
@@ -49,6 +52,7 @@ def check_notices(notices: dict[str, bytes]) -> None:
 
 
 def read_members(path: Path, edition: Edition) -> bytes:
+    """Return the expected MMDB bytes after checking ZIP paths, sizes and notices."""
     with zipfile.ZipFile(path) as archive:
         require(len(archive.infolist()) <= 32, "too many ZIP members")
         require(sum(entry.file_size for entry in archive.infolist()) <= 256 * MIB, "ZIP expands too far")
@@ -87,6 +91,10 @@ def read_members(path: Path, edition: Edition) -> bytes:
 
 
 def inspect_zip(path: Path, edition: Edition, now: datetime) -> Record:
+    """Check the edition, build time and sample IPv4 and IPv6 lookups.
+
+    Return the archive size, build time and hashes of the ZIP and MMDB.
+    """
     size = path.stat().st_size
     require(0 < size <= ZIP_LIMIT, "invalid ZIP size")
     try:

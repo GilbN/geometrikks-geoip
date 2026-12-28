@@ -17,4 +17,4 @@ dev = [
 line-length = 110
 
 [tool.ruff.lint]
-extend-select = ["ANN"]
+extend-select = ["ANN", "D1"]

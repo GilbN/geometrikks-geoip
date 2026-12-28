@@ -17,6 +17,7 @@ VENDOR_HOSTS = {
 
 
 def fetch_vendor(directory: Path) -> None:
+    """Download each edition independently and remove partial files after a failure."""
     token = os.environ.get("IP2LOCATION_TOKEN")
     if not token:
         raise Failure("Set the IP2LOCATION_TOKEN repository secret.")
