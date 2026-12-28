@@ -15,7 +15,7 @@ DAY = timedelta(days=1)
 
 
 def cutoff(now: datetime) -> float:
-    """Return the earliest accepted build time in Unix seconds for the current update cycle."""
+    """Return the earliest build time in Unix seconds that counts as current for this cycle."""
     due = now.replace(day=1 if now.day < 15 else 15, hour=0, minute=0, second=0, microsecond=0)
     return (due - DAY).timestamp()
 

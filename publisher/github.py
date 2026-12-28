@@ -115,7 +115,6 @@ def read_feed(provider: str) -> tuple[bytes | None, str | None]:
 
 
 def update_feed(provider: str, previous: bytes | None, manifest: bytes, tag: str) -> None:
-    # The Contents API checks the old blob SHA and preserves other providers' files.
     """Replace the provider's manifest only if its previous contents still match.
 
     Retry a failed write against the latest branch tip. If another run already wrote
@@ -134,6 +133,7 @@ def update_feed(provider: str, previous: bytes | None, manifest: bytes, tag: str
         if sha:
             update["sha"] = sha
         try:
+            # The Contents API checks the old blob SHA and preserves other providers' files.
             api(f"contents/{provider}/{MANIFEST}", "PUT", update)
             return
         except Failure:

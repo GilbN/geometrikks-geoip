@@ -193,8 +193,9 @@ class Publisher:
         return all(records[key].build_epoch >= cutoff for key in self.filenames)
 
     def run(self, source: Path, directory: Path, now: datetime, *, target: str | None) -> list[str]:
-        """Check the candidate files and return any failures the workflow must report.
+        """Check the candidate files and return overdue alerts and recoverable edition errors.
 
+        Raise Failure if a required check fails, such as when the first release lacks an edition.
         With no target commit, leave GitHub unchanged. With a target, recover any pending
         release before checking new downloads. Update the feed only after public verification.
         """
