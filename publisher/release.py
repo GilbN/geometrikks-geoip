@@ -50,9 +50,11 @@ class Publisher:
 
     def encode_manifest(self, tag: str, records: Records) -> bytes:
         """Encode the feed as UTF-8 JSON and verify that it preserves every record before upload."""
+        require(records.keys() == self.filenames.keys(), "invalid manifest editions")
         value: dict[str, object] = {"schema": 1, "provider": self.provider, "tag": tag}
         for key, record in records.items():
             value[key] = {
+                "download_url": github.asset_url(tag, self.filenames[key]),
                 "build_epoch": record.build_epoch,
                 "size": record.size,
                 "archive_sha256": record.archive_sha256,
@@ -79,12 +81,20 @@ class Publisher:
             "invalid release manifest",
         )
         self.tag_order(value["tag"])
+        # Earlier v1 releases omitted links from every edition.
+        fields = {"build_epoch", "size", "archive_sha256", "mmdb_sha256"}
+        if any(isinstance(value[key], dict) and "download_url" in value[key] for key in self.filenames):
+            fields.add("download_url")
         records: Records = {}
-        for key in self.filenames:
+        for key, filename in self.filenames.items():
             record = value[key]
             require(
                 isinstance(record, dict)
-                and set(record) == {"build_epoch", "size", "archive_sha256", "mmdb_sha256"}
+                and set(record) == fields
+                and (
+                    "download_url" not in record
+                    or record["download_url"] == github.asset_url(value["tag"], filename)
+                )
                 and type(record["build_epoch"]) is int
                 and record["build_epoch"] > 0
                 and type(record["size"]) is int

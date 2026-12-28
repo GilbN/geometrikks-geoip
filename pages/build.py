@@ -59,7 +59,7 @@ def edition(publisher: Publisher, tag: str, key: str, record: Record) -> str:
         expected=due.strftime("%d %b %Y"),
         size=f"{record.size / 1_000_000:.2f} MB",
         filename=escape(name),
-        download=f"{RELEASES}/download/{tag}/{escape(name)}",
+        download=escape(github.asset_url(tag, name)),
     )
 
 

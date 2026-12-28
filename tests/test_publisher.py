@@ -155,3 +155,46 @@ class ScheduleTests(GitHubWorkspace):
         self.assertEqual(self.updates, ["example-2026.12.17.1"])
         name = example.filenames["city"]
         self.assertEqual(self.assets["example-2026.12.15.1", name], self.assets[self.updates[0], name])
+
+    def test_upgrade_from_unlinked_feed(self) -> None:
+        """Keep an older v1 feed intact until a new build gives both archives fresh links."""
+        self.write_archive("city", NOW)
+        self.write_archive("asn", NOW)
+        self.run_publisher(example, NOW)
+        path = "example/" + MANIFEST
+        prior = json.loads(self.feeds[path])
+        for key in example.filenames:
+            del prior[key]["download_url"]
+        legacy = json.dumps(prior).encode()
+        self.feeds[path] = self.assets[prior["tag"], MANIFEST] = legacy
+        self.assertEqual(self.run_publisher(example, NOW), [])
+        self.assertEqual(self.feeds[path], legacy)
+
+        self.write_archive("asn", NOW + DAY)
+        self.assertEqual(self.run_publisher(example, NOW + DAY), [])
+        current = json.loads(self.feeds[path])
+        self.assertEqual(current["tag"], "example-2026.12.16.1")
+        for key, name in example.filenames.items():
+            self.assertEqual(
+                current[key]["download_url"],
+                f"https://github.com/GilbN/geometrikks-geoip/releases/download/example-2026.12.16.1/{name}",
+            )
+        self.assertEqual(self.assets[prior["tag"], MANIFEST], legacy)
+
+    def test_reject_incorrect_download_links(self) -> None:
+        """Reject partial links and links to another host, tag or edition."""
+        self.write_archive("city", NOW)
+        self.write_archive("asn", NOW)
+        self.run_publisher(example, NOW)
+        value = json.loads(self.feeds["example/" + MANIFEST])
+        url = value["city"].pop("download_url")
+        with self.assertRaisesRegex(Failure, "invalid city manifest record"):
+            example.parse_manifest(json.dumps(value).encode())
+        for wrong in (
+            url.replace("github.com", "example.org"),
+            url.replace(value["tag"], "example-2026.12.14.1"),
+            value["asn"]["download_url"],
+        ):
+            value["city"]["download_url"] = wrong
+            with self.subTest(url=wrong), self.assertRaisesRegex(Failure, "invalid city manifest record"):
+                example.parse_manifest(json.dumps(value).encode())
