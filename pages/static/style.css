@@ -107,9 +107,24 @@ h3 { font-size: 18px; letter-spacing: -.03em; line-height: 1.25 }
 .status:not(:empty)::before { content: ""; display: inline-block; margin: 0 6px 2px 0; width: 6px; height: 6px; border-radius: 50%; background: currentColor }
 .waiting { color: #ffbf62 }
 small { display: block; color: var(--muted); font-size: 12px }
-.download { justify-content: center; gap: 8px; border-radius: 7px; padding: 11px; color: var(--bg); background: var(--accent); font-size: 14px; font-weight: 650 }
-.download svg { width: 18px; height: 18px }
-.download:hover { color: var(--bg); background: #6cebd1; text-decoration: none }
+.download {
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 6px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent) padding-box;
+  font-size: 14px;
+  font-weight: 500;
+  transition: background-color .15s;
+}
+.download svg { width: 16px; height: 16px }
+.download:hover {
+  background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  text-decoration: none;
+}
 summary { cursor: pointer; padding: 16px 0; color: #d6e1eb; font-size: 14px; font-weight: 550 }
 summary::marker { color: var(--accent) }
 .checksum { display: grid; grid-template-columns: 120px 1fr 86px; align-items: center; gap: 14px; margin-bottom: 14px; font-size: 14px }
@@ -144,7 +159,7 @@ footer { font-size: 13px; color: var(--muted); padding-bottom: 32px }
   h2 { font-size: 22px }
   .release { font-size: 12px }
   .name { gap: 8px }
-  .download { font-size: 13px; padding: 10px; gap: 5px }
+  .download { font-size: 13px; gap: 5px }
   article { grid-template-columns: 1.2fr 1.2fr .9fr; font-size: 13px }
   .size { text-align: right }
   .endpoint a { font-size: 12px }
