@@ -11,7 +11,7 @@ from pathlib import Path
 
 import maxminddb
 
-from publisher.files import Failure, digest, require
+from publisher.files import Failure, Record, digest, require
 
 MIB = 1024 * 1024
 ZIP_LIMIT = 128 * MIB
@@ -30,7 +30,7 @@ EDITIONS = {
 }
 
 
-def check_notices(notices):
+def check_notices(notices: dict[str, bytes]) -> None:
     text = b"\n".join(notices.values()).lower()
     require(any("readme" in name for name in notices), "missing README")
     require(
@@ -52,8 +52,8 @@ def read_members(path: Path, edition: Edition) -> bytes:
     with zipfile.ZipFile(path) as archive:
         require(len(archive.infolist()) <= 32, "too many ZIP members")
         require(sum(entry.file_size for entry in archive.infolist()) <= 256 * MIB, "ZIP expands too far")
-        names = set()
-        notices = {}
+        names: set[str] = set()
+        notices: dict[str, bytes] = {}
         database = None
         for entry in archive.infolist():
             name = entry.filename
@@ -81,11 +81,12 @@ def read_members(path: Path, edition: Edition) -> bytes:
             else:
                 notices[key] = data
         check_notices(notices)
-        require(database, "missing database")
+        if not database:
+            raise Failure("missing database")
         return database
 
 
-def inspect_zip(path: Path, edition: Edition, now: datetime) -> dict:
+def inspect_zip(path: Path, edition: Edition, now: datetime) -> Record:
     size = path.stat().st_size
     require(0 < size <= ZIP_LIMIT, "invalid ZIP size")
     try:
@@ -98,13 +99,20 @@ def inspect_zip(path: Path, edition: Edition, now: datetime) -> dict:
             require(type(build) is int and 0 < build <= now.timestamp(), "invalid build time")
             for address in ("8.8.8.8", "2001:4860:4860::8888"):
                 record = reader.get(address)
-                require(isinstance(record, dict), "lookup failed")
+                if not isinstance(record, dict):
+                    raise Failure("lookup failed")
                 if edition == EDITIONS["city"]:
                     location = record.get("location", {})
-                    require(isinstance(location, dict), "missing coordinates")
+                    if not isinstance(location, dict):
+                        raise Failure("missing coordinates")
                     for field, limit in (("latitude", 90), ("longitude", 180)):
                         value = location.get(field)
-                        require(type(value) in (int, float) and -limit <= value <= limit, f"invalid {field}")
+                        require(
+                            isinstance(value, (int, float))
+                            and not isinstance(value, bool)
+                            and -limit <= value <= limit,
+                            f"invalid {field}",
+                        )
                 else:
                     asn = record.get("autonomous_system_number")
                     require(type(asn) is int and 0 < asn < 2**32, "invalid ASN")
@@ -112,9 +120,9 @@ def inspect_zip(path: Path, edition: Edition, now: datetime) -> dict:
         raise
     except Exception:  # noqa: BLE001 - Keep parser errors from vendor data out of job logs.
         raise Failure("unreadable ZIP or MMDB") from None
-    return {
-        "size": size,
-        "build_epoch": build,
-        "zip_sha256": digest(path),
-        "mmdb_sha256": hashlib.sha256(data).hexdigest(),
-    }
+    return Record(
+        build_epoch=build,
+        size=size,
+        archive_sha256=digest(path),
+        mmdb_sha256=hashlib.sha256(data).hexdigest(),
+    )

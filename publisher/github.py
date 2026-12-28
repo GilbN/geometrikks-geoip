@@ -4,6 +4,7 @@ import base64
 import json
 import subprocess
 from pathlib import Path
+from typing import NotRequired, TypedDict, cast
 
 from .files import MANIFEST, MANIFEST_LIMIT, Failure, digest, download, require
 
@@ -11,7 +12,33 @@ REPO = "GilbN/geometrikks-geoip"
 ASSET_HOSTS = {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
 
 
-def gh(*args, payload=None):
+class Asset(TypedDict):
+    name: str
+    size: int
+    digest: str
+
+
+class Release(TypedDict):
+    id: int
+    tag_name: str
+    draft: bool
+    immutable: NotRequired[bool]
+    assets: list[Asset]
+
+
+class TreeEntry(TypedDict):
+    path: str
+    mode: str
+    size: int
+    sha: str
+
+
+class Tree(TypedDict):
+    truncated: bool
+    tree: list[TreeEntry]
+
+
+def gh(*args: str, payload: bytes | None = None) -> bytes:
     try:
         return subprocess.run(
             ["gh", *args],
@@ -24,7 +51,9 @@ def gh(*args, payload=None):
         raise Failure(f"GitHub {args[0]} operation failed") from None
 
 
-def api(endpoint, method="GET", *, paginate=False, **fields):
+def api(
+    endpoint: str, method: str = "GET", fields: dict[str, str | bool] | None = None, *, paginate: bool = False
+) -> object:
     args = ["api", f"repos/{REPO}/{endpoint}", "--method", method]
     if paginate:
         args.extend(["--paginate", "--slurp"])
@@ -34,95 +63,96 @@ def api(endpoint, method="GET", *, paginate=False, **fields):
         result = gh(*args, payload=json.dumps(fields).encode() if fields else None)
     except Failure:
         raise Failure(f"GitHub {method} failed for {endpoint}") from None
-    pages = json.loads(result) if result else None
+    if not result:
+        return None
+    pages = json.loads(result)
     if paginate:
         return [record for page in pages for record in page]
     return pages
 
 
-def inventory(provider):
+def inventory(provider: str) -> tuple[dict[str, Release], set[str]]:
     prefix = provider + "-"
-    releases = {}
-    reserved = set()
-    for release in api("releases?per_page=100", paginate=True):
+    releases: dict[str, Release] = {}
+    reserved: set[str] = set()
+    for release in cast(list[Release], api("releases?per_page=100", paginate=True)):
         tag = release.get("tag_name") or ""
-        if not tag.startswith(prefix):
+        if tag.rpartition("-")[0] != provider:
             continue
         reserved.add(tag)
         if not release["draft"]:
             releases[tag] = release
-    for ref in api("git/matching-refs/tags/" + prefix):
+    for ref in cast(list[dict[str, str]], api("git/matching-refs/tags/" + prefix)):
         tag = ref["ref"].removeprefix("refs/tags/")
-        if not tag.startswith(prefix):
+        if tag.rpartition("-")[0] != provider:
             continue
         require(tag in releases, "tag without a published release")
     return releases, reserved
 
 
-def read_feed(provider):
-    tip = api("git/ref/heads/feeds")["object"]["sha"]
-    tree = api(f"git/trees/{tip}?recursive=1")
+def read_feed(provider: str) -> tuple[bytes | None, str | None]:
+    tip = cast(dict[str, dict[str, str]], api("git/ref/heads/feeds"))["object"]["sha"]
+    tree = cast(Tree, api(f"git/trees/{tip}?recursive=1"))
     require(not tree["truncated"], "incomplete feeds tree")
     for entry in tree["tree"]:
         if entry["path"] == f"{provider}/{MANIFEST}":
             require(entry["mode"] == "100644" and entry["size"] <= MANIFEST_LIMIT, "invalid feed file")
-            blob = api("git/blobs/" + entry["sha"])
+            blob = cast(dict[str, str], api("git/blobs/" + entry["sha"]))
             return base64.b64decode(blob["content"]), entry["sha"]
     return None, None
 
 
-def update_feed(provider, previous: bytes | None, manifest: bytes, tag: str):
+def update_feed(provider: str, previous: bytes | None, manifest: bytes, tag: str) -> None:
     # The Contents API checks the old blob SHA and preserves other providers' files.
     for attempt in range(3):
         current, sha = read_feed(provider)
         if current == manifest:
             return
         require(current == previous, "feed changed during publication")
+        update: dict[str, str | bool] = {
+            "message": f"data({provider}): publish {tag}",
+            "branch": "feeds",
+            "content": base64.b64encode(manifest).decode(),
+        }
+        if sha:
+            update["sha"] = sha
         try:
-            api(
-                f"contents/{provider}/{MANIFEST}",
-                "PUT",
-                message=f"data({provider}): publish {tag}",
-                branch="feeds",
-                content=base64.b64encode(manifest).decode(),
-                **({"sha": sha} if sha else {}),
-            )
+            api(f"contents/{provider}/{MANIFEST}", "PUT", update)
             return
         except Failure:
             if attempt == 2:
                 raise
 
 
-def public_asset(tag: str, name: str, path: Path, limit: int):
+def public_asset(tag: str, name: str, path: Path, limit: int) -> None:
     download(f"https://github.com/{REPO}/releases/download/{tag}/{name}", path, limit, ASSET_HOSTS)
 
 
-def check_assets(release, paths):
+def check_assets(release: Release, paths: list[Path]) -> None:
     require(len(release["assets"]) == len(paths), "incomplete draft")
     expected = {path.name: (path.stat().st_size, "sha256:" + digest(path)) for path in paths}
     actual = {asset["name"]: (asset["size"], asset["digest"]) for asset in release["assets"]}
     require(actual == expected, "uploaded assets do not match local files")
 
 
-def publish(tag, paths, notes, target):
-    draft = api(
-        "releases",
-        "POST",
-        tag_name=tag,
-        target_commitish=target,
-        name=tag,
-        body=notes,
-        draft=True,
+def publish(tag: str, paths: list[Path], notes: str, target: str) -> Release:
+    draft = cast(
+        Release,
+        api(
+            "releases",
+            "POST",
+            {"tag_name": tag, "target_commitish": target, "name": tag, "body": notes, "draft": True},
+        ),
     )
     endpoint = f"releases/{draft['id']}"
     try:
         gh("release", "upload", tag, "--repo", REPO, *map(str, paths))
-        uploaded = api(endpoint)
+        uploaded = cast(Release, api(endpoint))
         require(uploaded["draft"] and uploaded["tag_name"] == tag, "draft changed during upload")
         check_assets(uploaded, paths)
     except Exception:
-        if api(endpoint)["draft"]:
+        if cast(Release, api(endpoint))["draft"]:
             api(endpoint, "DELETE")
         raise
     # A timeout here can mean GitHub already published. Never delete that release.
-    return api(endpoint, "PATCH", draft=False, make_latest="false")
+    return cast(Release, api(endpoint, "PATCH", {"draft": False, "make_latest": "false"}))

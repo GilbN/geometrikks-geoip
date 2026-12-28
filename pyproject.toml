@@ -6,3 +6,15 @@ dependencies = ["maxminddb==3.3.0"]
 
 [tool.uv]
 no-build = true
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
+]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+extend-select = ["ANN"]

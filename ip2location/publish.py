@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from publisher.files import Failure, require
+from publisher.files import Failure, Records, require
 from publisher.release import Publisher
 
 from .archive import EDITIONS, ZIP_LIMIT, inspect_zip
@@ -14,15 +14,15 @@ from .archive import EDITIONS, ZIP_LIMIT, inspect_zip
 DAY = timedelta(days=1)
 
 
-def cutoff(now):
+def cutoff(now: datetime) -> float:
     due = now.replace(day=1 if now.day < 15 else 15, hour=0, minute=0, second=0, microsecond=0)
     return (due - DAY).timestamp()
 
 
-def release_notes(records):
+def release_notes(records: Records) -> str:
     dates = [
         f"- {key.upper() if key == 'asn' else 'DB11 City'} built "
-        f"{datetime.fromtimestamp(records[key]['build_epoch'], UTC):%Y-%m-%d %H:%M UTC}"
+        f"{datetime.fromtimestamp(records[key].build_epoch, UTC):%Y-%m-%d %H:%M UTC}"
         for key in EDITIONS
     ]
     credit = Path(__file__).with_name("NOTICE.md").read_text(encoding="utf-8")
@@ -43,6 +43,10 @@ publisher = Publisher(
 
 if __name__ == "__main__":
     try:
+        require(
+            len(sys.argv) == 3 and sys.argv[2] in ("check", "publish"),
+            "Specify a directory and check or publish.",
+        )
         target = None
         if sys.argv[2] == "publish":
             target = os.environ.get("GITHUB_SHA")

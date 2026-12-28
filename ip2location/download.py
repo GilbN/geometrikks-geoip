@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlencode
 
-from publisher.files import Failure, download, require
+from publisher.files import Failure, download
 
 from .archive import EDITIONS, ZIP_LIMIT
 
@@ -16,9 +16,10 @@ VENDOR_HOSTS = {
 }
 
 
-def fetch_vendor(directory: Path):
+def fetch_vendor(directory: Path) -> None:
     token = os.environ.get("IP2LOCATION_TOKEN")
-    require(token, "Set the IP2LOCATION_TOKEN repository secret.")
+    if not token:
+        raise Failure("Set the IP2LOCATION_TOKEN repository secret.")
     for key, edition in EDITIONS.items():
         target = directory / edition.filename
         query = urlencode({"token": token, "file": edition.package})

@@ -32,6 +32,8 @@ jobs:
           python-version: '3.13'
           enable-cache: false
       - run: uv sync --locked
+      - run: uv run --no-sync ruff check
+      - run: uv run --no-sync ty check --error-on-warning
       - run: uv run --no-sync python -m unittest discover -s ip2location -v
 
   publish:
@@ -56,7 +58,7 @@ jobs:
           version: '0.13.9'
           python-version: '3.13'
           enable-cache: false
-      - run: uv sync --locked
+      - run: uv sync --locked --no-dev
       - name: Fetch both editions
         env:
           IP2LOCATION_TOKEN: ${{ secrets.IP2LOCATION_TOKEN }}

@@ -73,12 +73,15 @@ Use [IP2Location](ip2location/publish.py) as an example. Give each provider its 
 Configure the [shared publisher](publisher/release.py) with a unique provider name. It uses that name for the tag prefix and feed directory.
 Check redistribution and retention terms before publishing. Confirm that the provider permits immutable releases.
 
-## Test locally
+## Check the publisher locally
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/). The tests generate small MMDB files and simulate GitHub releases.
 
 ```sh
-uv run --locked --python 3.13 python -m unittest discover -s ip2location -v
+uv sync --locked --python 3.13
+uv run --no-sync ruff check
+uv run --no-sync ty check --error-on-warning
+uv run --no-sync python -m unittest discover -s ip2location -v
 ```
 
 ## Database license
