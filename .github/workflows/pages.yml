@@ -1,0 +1,64 @@
+name: GeoIP Pages
+
+on:
+  push:
+    branches-ignore: [feeds]
+    paths:
+      - pages/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+  # The publisher can advance a feed even if a late edition fails the run.
+  workflow_run:
+    workflows: [IP2Location, MaxMind]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Read the latest snapshot of both providers after the previous deployment finishes.
+concurrency:
+  group: geoip-pages-${{ github.ref }}-${{ github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'pull_request' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'GilbN/geometrikks-geoip' &&
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: refs/heads/feeds
+          path: feed-input
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.9'
+          python-version: '3.13'
+          enable-cache: false
+      - run: uv sync --locked --no-dev
+      - run: uv run --no-sync python -m pages.build feed-input _site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

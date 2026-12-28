@@ -26,6 +26,26 @@ Each record has its own MMDB build time in Unix seconds (`build_epoch`), ZIP siz
 Check the archive size and digest before extraction. Check the extracted MMDB digest before use.
 The hashes detect corruption. You trust GitHub and the maintainers of this repository for the files and manifest.
 
+## GeoIP feeds on GitHub Pages
+
+[GeoIP feeds](https://geoip.geometrikks.dev/) lists builds, downloads and checksums.
+Use the [IP2Location feed](https://geoip.geometrikks.dev/ip2location/manifest-v1.json) for updates.
+If Pages is unavailable or behind, use the [manifest on `feeds`](#find-a-release).
+
+The [Pages workflow](.github/workflows/pages.yml) copies each validated manifest byte for byte.
+It runs separately after a scheduled or manual publisher run, including runs that published one edition and reported a delay.
+It also runs when the site changes. Only `main` can deploy.
+To retry a deployment, run **GeoIP Pages** on `main`. This does not download vendor files or create a release.
+
+To build locally, install the [publisher dependencies](#check-the-publisher-locally) and use an empty temporary directory.
+
+```sh
+git fetch origin feeds
+work=$(mktemp -d)
+git archive origin/feeds | tar -x -C "$work"
+uv run --no-sync python -m pages.build "$work" "$work/site"
+```
+
 ## Set up the publisher
 
 Only maintainers need these steps. Scheduled runs check the files until you publish the first feed manually.

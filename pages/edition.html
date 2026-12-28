@@ -1,0 +1,16 @@
+<article class="$key" data-due="$due" data-late="$late">
+  <div class="name">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path class="pin" d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
+      <path class="network" d="M8 2h8v6H8zM2 16h7v6H2zm13 0h7v6h-7zM12 8v4M5.5 16v-4h13v4"/>
+    </svg>
+    <div><h3>$label</h3><span class="status"></span></div>
+  </div>
+  <div><span class="mobile">Built</span><time datetime="$built">$date</time><small>$time</small></div>
+  <div><span class="mobile">Next update</span><time datetime="$due">$expected</time></div>
+  <div class="size"><span class="mobile">Archive size</span>$size</div>
+  <a class="download" href="$download" aria-label="Download $filename">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+    Download
+  </a>
+</article>
