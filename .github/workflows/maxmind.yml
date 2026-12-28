@@ -1,0 +1,82 @@
+name: MaxMind
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a verified release and update the feed
+        type: boolean
+        default: false
+  schedule:
+    # Check each weekday evening in US Eastern time and again after midnight.
+    - cron: '17 1,6 * * 2-6'
+    # Run retention separately so a failed vendor download cannot prevent cleanup.
+    - cron: '37 9 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: >-
+      github.repository == 'GilbN/geometrikks-geoip' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.9'
+          python-version: '3.13'
+          enable-cache: false
+      - run: uv sync --locked
+      - run: uv run --no-sync ruff check
+      - run: uv run --no-sync ty check --error-on-warning
+      - run: uv run --no-sync python -m unittest discover -s tests -v
+
+  publish:
+    needs: test
+    if: >-
+      github.repository == 'GilbN/geometrikks-geoip' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    # Keep this timeout in sync with JOB_TIMEOUT in maxmind/publish.py.
+    timeout-minutes: 20
+    concurrency:
+      group: maxmind-publisher
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.9'
+          python-version: '3.13'
+          enable-cache: false
+      - run: uv sync --locked --no-dev
+      - name: Remove expired MaxMind releases
+        if: github.event_name == 'schedule' && github.event.schedule == '37 9 * * *'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --no-sync python -m maxmind.cleanup --apply
+      - name: Fetch both editions
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 1,6 * * 2-6'
+        id: download
+        env:
+          MAXMIND_ACCOUNT_ID: ${{ secrets.MAXMIND_ACCOUNT_ID }}
+          MAXMIND_LICENSE_KEY: ${{ secrets.MAXMIND_LICENSE_KEY }}
+        run: uv run --no-sync python -m maxmind.download "$RUNNER_TEMP"
+      - name: Check archives and reconcile the release feed
+        if: steps.download.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Scheduled runs can publish only after the first manual MaxMind feed update.
+          MODE: ${{ (github.event_name == 'schedule' || inputs.publish) && 'publish' || 'check' }}
+        run: uv run --no-sync python -m maxmind.publish "$RUNNER_TEMP" "$MODE"
