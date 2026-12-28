@@ -1,2 +1,84 @@
 # geometrikks-geoip
-GeoIP database releases for GeoMetrikks, starting with IP2Location City and ASN.
+
+An independent mirror of [IP2Location](https://www.ip2location.com) LITE
+[DB11 City](https://lite.ip2location.com/database/db11-ip-country-region-city-latitude-longitude-zipcode-timezone)
+and [ASN](https://lite.ip2location.com/database-asn) for [GeoMetrikks](https://github.com/GilbN/geometrikks).
+Downloads from this mirror need no account or token.
+
+## Find a release
+
+After the first successful publication, read the
+[IP2Location manifest](https://raw.githubusercontent.com/GilbN/geometrikks-geoip/refs/heads/feeds/ip2location/manifest-v1.json).
+If the file is missing, check the [publisher runs](https://github.com/GilbN/geometrikks-geoip/actions/workflows/ip2location.yml).
+Use the manifest's tag for both downloads from [Releases](https://github.com/GilbN/geometrikks-geoip/releases).
+GitHub's Latest label can refer to a different provider.
+
+| Record | Original ZIP | MMDB file |
+| --- | --- | --- |
+| `city` | `IP2LOCATION-LITE-DB11.MMDB.ZIP` | `IP2LOCATION-LITE-DB11.MMDB` |
+| `asn` | `IP2LOCATION-LITE-ASN.MMDB.ZIP` | `IP2LOCATION-LITE-ASN.MMDB` |
+
+Check for schema `1`, provider `ip2location` and a tag of the form
+`ip2location-YYYY.MM.DD.N`. The date is the UTC publication date. The revision starts at 1 each day.
+Each record has its own MMDB build time in Unix seconds (`build_epoch`), ZIP size in bytes
+(`size`) and SHA-256 digests (`zip_sha256` and `mmdb_sha256`).
+
+Check the archive size and digest before extraction. Check the extracted MMDB digest before use.
+The hashes detect corruption. You trust GitHub and the maintainers of this repository for the files and manifest.
+
+## Set up the publisher
+
+Only maintainers need these steps. Adding the token lets scheduled runs publish releases.
+
+1. Enable [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
+   in the [repository settings](https://github.com/GilbN/geometrikks-geoip/settings) before the first publication.
+   GitHub locks the assets and tag at publication. The feed rejects mutable releases.
+2. Keep the workflow on `main`. The `feeds` branch must exist and allow the publishing job
+   to update `ip2location/manifest-v1.json`.
+3. Create an [IP2Location download token](https://lite.ip2location.com/faq?lang=en_US).
+   Save it as the [Actions secret](https://github.com/GilbN/geometrikks-geoip/settings/secrets/actions)
+   `IP2LOCATION_TOKEN`. To rotate it, replace the secret and revoke the previous token.
+4. Open [IP2Location](https://github.com/GilbN/geometrikks-geoip/actions/workflows/ip2location.yml).
+   Select **Run workflow** on `main`. Leave **Publish** clear to validate the files without publishing.
+5. Review the build dates. Select **Publish** on a new run to publish the first complete pair.
+   Check that the public manifest matches the copy attached to the release.
+
+The workflow checks at 06:00 UTC on days 1 to 3, days 15 to 17 and Sundays.
+It uses the [MMDB package codes](https://blog.ip2location.com/knowledge-base/using-ip2location-mmdb-with-tshark-for-ip-geolocation/)
+`DB11LITEMMDB` and `DBASNLITEMMDB`. Only the download step receives the vendor token.
+Pushes and pull requests run offline tests. They cannot publish through this workflow.
+
+## Late files and failed runs
+
+IP2Location updates these databases on the 1st and 15th UTC. A build from the
+preceding 24 hours also counts as current. The first release needs two current files.
+An edition still behind 24 hours after the expected date causes a failed check.
+
+When one database advances, the publisher can reuse the previous verified ZIP for the other.
+It preserves that file's build time. A download or validation error still fails the run,
+even when the other database ships. Unchanged builds produce no new release.
+
+- Check failed runs in Actions. Enable GitHub Actions failure notifications for the maintainer.
+- If a draft upload fails, check for an incomplete draft before rerunning. Keep published tags intact.
+- If the public download or feed update fails, the previous feed stays current.
+  Run again with **Publish** selected to verify the pending release and finish the update.
+  Check any conflicting hashes or multiple pending tags before proceeding.
+- Check the workflow and release dates monthly. GitHub can
+  [disable scheduled runs after 60 days of inactivity](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).
+  Re-enable the workflow in Actions and start a manual run to catch up.
+
+## Test locally
+
+Use Python 3.13 in a virtual environment. The tests generate small MMDB files and simulate GitHub releases.
+
+```sh
+python -m pip install --require-hashes --only-binary=:all: -r ip2location/requirements.txt
+python -m unittest discover -s ip2location -v
+```
+
+## Database license
+
+Copyright © Hexasoft Development Sdn. Bhd. Both IP2Location archives remain unchanged.
+The [IP2Location terms](https://www.ip2location.com/lite-terms) identify both MMDBs as
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Keep the [attribution](ip2location/NOTICE.md), copyright and license notices when you redistribute the files.
