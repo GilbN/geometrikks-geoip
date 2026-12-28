@@ -269,18 +269,18 @@ class PublisherTests(GitHubWorkspace):
     def test_city_advances_while_asn_is_corrupt_then_recovers(self) -> None:
         """Reuse the last verified ASN archive until the replacement passes validation."""
         self.check()
-        first = json.loads(self.feed)
+        first = publisher.parse_manifest(self.feed)
         archive(self.source, CITY, MID)
         (self.source / ASN.filename).write_bytes(b"corrupt")
         self.assertIn("asn rejected", self.check(MID)[0])
-        second = json.loads(self.feed)
-        self.assertEqual(first["asn"], second["asn"])
-        self.assertEqual(self.assets[first["tag"], ASN.filename], self.assets[second["tag"], ASN.filename])
+        second = publisher.parse_manifest(self.feed)
+        self.assertEqual(first.records["asn"], second.records["asn"])
+        self.assertEqual(self.assets[first.tag, ASN.filename], self.assets[second.tag, ASN.filename])
         archive(self.source, ASN, MID + DAY)
         self.assertEqual(self.check(MID + DAY), [])
-        third = json.loads(self.feed)
-        self.assertEqual(second["city"], third["city"])
-        self.assertGreater(third["asn"]["build_epoch"], second["asn"]["build_epoch"])
+        third = publisher.parse_manifest(self.feed)
+        self.assertEqual(second.records["city"], third.records["city"])
+        self.assertGreater(third.records["asn"].build_epoch, second.records["asn"].build_epoch)
 
     def test_conflicts_and_regressions_leave_feed_in_place(self) -> None:
         """Reject older builds and changed data with an unchanged build time."""

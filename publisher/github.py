@@ -154,9 +154,14 @@ def update_feed(provider: str, previous: bytes | None, manifest: bytes, tag: str
                 raise
 
 
+def asset_url(tag: str, name: str) -> str:
+    """Return the permanent release URL before GitHub redirects to temporary storage."""
+    return f"https://github.com/{REPO}/releases/download/{tag}/{name}"
+
+
 def public_asset(tag: str, name: str, path: Path, limit: int) -> None:
     """Download a tagged asset without credentials to check public access."""
-    download(f"https://github.com/{REPO}/releases/download/{tag}/{name}", path, limit, ASSET_HOSTS)
+    download(asset_url(tag, name), path, limit, ASSET_HOSTS)
 
 
 def check_assets(release: Release, paths: list[Path]) -> None:

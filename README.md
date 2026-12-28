@@ -10,8 +10,9 @@ Downloads from this mirror need no account or token.
 After the first successful publication, read the
 [IP2Location manifest](https://raw.githubusercontent.com/GilbN/geometrikks-geoip/refs/heads/feeds/ip2location/manifest-v1.json).
 If the file is missing, check the [publisher runs](https://github.com/GilbN/geometrikks-geoip/actions/workflows/ip2location.yml).
-Use the manifest's tag for both downloads from [Releases](https://github.com/GilbN/geometrikks-geoip/releases).
-GitHub's Latest label can refer to a different provider.
+Read one manifest per update. Use `city.download_url` and `asn.download_url` for the archives you need.
+Both links point to the same immutable [release](https://github.com/GilbN/geometrikks-geoip/releases), even when only one database changed.
+Use the HTTPS links as published. GitHub's redirect targets expire.
 
 | Record | Original ZIP | MMDB file |
 | --- | --- | --- |
@@ -22,6 +23,9 @@ Check for schema `1`, provider `ip2location` and a tag of the form
 `ip2location-YYYY.MM.DD.N`. The date is the UTC publication date. The revision starts at 1 each day.
 Each record has its own MMDB build time in Unix seconds (`build_epoch`), ZIP size in bytes
 (`size`) and SHA-256 digests for the archive (`archive_sha256`) and extracted database (`mmdb_sha256`).
+
+Earlier v1 manifests have no download links. For those releases, use the tag and filenames above.
+The next release of each provider adds both links. Existing releases stay unchanged.
 
 Check the archive size and digest before extraction. Check the extracted MMDB digest before use.
 The hashes detect corruption. You trust GitHub and the maintainers of this repository for the files and manifest.

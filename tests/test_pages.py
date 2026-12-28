@@ -1,5 +1,6 @@
 """Check the files GitHub Pages publishes from a feed snapshot."""
 
+import json
 from datetime import UTC, datetime
 
 from ip2location.publish import publisher
@@ -38,10 +39,13 @@ class PagesTests(GitHubWorkspace):
         self.assertFalse((output / publisher.provider / "private.txt").exists())
         html = (output / "index.html").read_text()
         self.assertNotIn("maxmind/", html)
-        for key, record in self.records.items():
-            self.assertIn(f"/download/{self.tag}/{publisher.filenames[key]}", html)
-            self.assertIn(record.archive_sha256, html)
-            self.assertIn(record.mmdb_sha256, html)
+        manifest = json.loads(self.raw)
+        for key, label in (("city", "City"), ("asn", "ASN")):
+            row = html.split(f'<article class="{key}"', 1)[1].split("</article>", 1)[0]
+            self.assertIn(f'href="{manifest[key]["download_url"]}"', row)
+            for kind in ("archive", "MMDB"):
+                digest = manifest[key][f"{kind.lower()}_sha256"]
+                self.assertRegex(html, rf"<span>{label} {kind}</span>\s*<code>{digest}</code>")
         for key, due, late in (("city", "2027-01-01", "2027-01-02"), ("asn", "2026-12-15", "2026-12-16")):
             self.assertIn(
                 f'class="{key}" data-due="{due}T00:00:00+00:00" data-late="{late}T00:00:00+00:00"', html
