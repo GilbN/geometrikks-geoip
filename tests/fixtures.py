@@ -20,11 +20,16 @@ type Field = str | int | list[Field] | dict[str, Field]
 def encode(value: Field) -> bytes:
     """Encode just the short fields used in the single-node MMDB fixture."""
     if isinstance(value, str):
-        return bytes([0x40 + len(value)]) + value.encode()
+        raw = value.encode()
+        if len(raw) > 28:
+            raise ValueError("MMDB fixture strings cannot exceed 28 bytes")
+        return bytes([0x40 + len(raw)]) + raw
     if isinstance(value, int):
         return b"\xc4" + value.to_bytes(4, "big")
     if isinstance(value, list):
         return b"\x00\x04"
+    if len(value) > 28:
+        raise ValueError("MMDB fixture maps cannot exceed 28 entries")
     return bytes([0xE0 + len(value)]) + b"".join(encode(key) + encode(field) for key, field in value.items())
 
 

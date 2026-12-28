@@ -61,6 +61,8 @@ class Database:
                     and -limit <= value <= limit,
                     f"invalid {field}",
                 )
-        else:
+        elif self.kind == "asn":
             asn = record.get("autonomous_system_number")
             require(type(asn) is int and 0 < asn < 2**32, "invalid ASN")
+        else:
+            raise Failure("unsupported database kind")
