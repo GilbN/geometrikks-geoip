@@ -2,13 +2,18 @@
 
 import base64
 import hashlib
+import io
 import json
 import os
+import runpy
+import sys
 import unittest
 from datetime import datetime
+from http.client import HTTPMessage
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from publisher import github
 from publisher.files import Failure
@@ -58,6 +63,19 @@ def mmdb(
     # Each child points to the same record after the 16-byte separator.
     tree = b"\x00\x00\x11" * 2 + bytes(16)
     return tree + encode(content) + b"\xab\xcd\xefMaxMind.com" + encode(metadata)
+
+
+class Response(io.BytesIO):
+    """An in-memory HTTP 200 response for download tests."""
+
+    status = 200
+
+
+def redirect(url: str, destination: str) -> HTTPError:
+    """Build an HTTP 302 response with the same header type as urllib."""
+    headers = HTTPMessage()
+    headers["Location"] = destination
+    return HTTPError(url, 302, "redirect", headers, None)
 
 
 class Workspace(unittest.TestCase):
@@ -179,3 +197,26 @@ class GitHubWorkspace(Workspace):
         """Run the publisher with a fresh directory for public downloads."""
         with TemporaryDirectory() as directory:
             return publisher.run(self.source, Path(directory), now, target="test-commit" if write else None)
+
+    def check_cli_modes(self, module: str) -> None:
+        """Run a provider entry point and check which arguments permit publication."""
+        for mode, sha, success in (
+            ("check", "", True),
+            ("publish", "", False),
+            ("publish", "test-commit", True),
+            ("invalid", "", False),
+        ):
+            with (
+                patch.dict(sys.modules),
+                patch.dict(os.environ, GITHUB_SHA=sha),
+                patch("sys.argv", [module, str(self.source), mode]),
+                patch("publisher.release.Publisher.run", return_value=[]) as run,
+                self.assertRaises(SystemExit) as caught,
+            ):
+                sys.modules.pop(module, None)
+                runpy.run_module(module, run_name="__main__")
+            self.assertEqual(caught.exception.code, not success)
+            if success:
+                self.assertEqual(run.call_args.kwargs["target"], sha or None)
+            else:
+                run.assert_not_called()

@@ -1,15 +1,17 @@
-"""Exercise independent City and ASN schedules with a synthetic tar.gz provider."""
+"""Check shared downloads and edition schedules with synthetic data."""
 
 import io
 import json
 import tarfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import MagicMock, patch
+from urllib.request import Request
 
-from publisher.files import MANIFEST, Failure, Record
+from publisher.files import MANIFEST, Failure, Record, download
 from publisher.mmdb import Database
 from publisher.release import Publisher
-from tests.fixtures import GitHubWorkspace, mmdb
+from tests.fixtures import GitHubWorkspace, Response, Workspace, mmdb, redirect
 
 NOW = datetime(2026, 12, 15, tzinfo=UTC)
 DAY = timedelta(days=1)
@@ -35,6 +37,54 @@ example = Publisher(
     alert_cutoff=lambda key, now: (now - MAX_AGE[key] - DAY).timestamp(),
     notes=lambda records: "Example provider",
 )
+
+
+class DownloadTests(Workspace):
+    """Check authenticated requests without contacting a vendor."""
+
+    @patch("publisher.files.build_opener")
+    def test_authorization_stays_on_first_request(self, factory: MagicMock) -> None:
+        """Follow relative and absolute redirects without sending the original header."""
+        request = Request("https://vendor.test/files/archive")
+        request.add_unredirected_header("Authorization", "Basic encoded")
+        signed = "https://storage.test/file?signature=temporary"
+        opener = factory.return_value
+        opener.open.side_effect = [
+            redirect(request.full_url, "latest"),
+            redirect("https://vendor.test/files/latest", signed),
+            Response(b"archive"),
+        ]
+        path = self.source / "download"
+        download(request, path, 10, {"vendor.test", "storage.test"})
+        self.assertEqual(
+            [call.args[0] for call in opener.open.call_args_list],
+            [request, "https://vendor.test/files/latest", signed],
+        )
+        self.assertEqual(path.read_bytes(), b"archive")
+
+    @patch("publisher.files.build_opener")
+    def test_rejects_credentials_in_redirects(self, factory: MagicMock) -> None:
+        """Reject reflected credentials and vendor query fields even on later redirects."""
+        request = Request("https://vendor.test/file")
+        request.add_unredirected_header("Authorization", "Basic encoded")
+        storage = "https://storage.test/file"
+        opener = factory.return_value
+        for query in ("auth=%65ncoded", "Authorization=other", "API_KEY=other", "key=secret"):
+            opener.open.reset_mock()
+            opener.open.side_effect = [
+                redirect(request.full_url, storage),
+                redirect(storage, storage + "?" + query),
+            ]
+            with self.subTest(query=query), self.assertRaisesRegex(Failure, "^unsafe redirect$"):
+                download(
+                    request,
+                    self.source / "file",
+                    10,
+                    {"storage.test"},
+                    "secret",
+                    credential_fields=("api_key",),
+                )
+            self.assertEqual(opener.open.call_count, 2)
 
 
 class ScheduleTests(GitHubWorkspace):

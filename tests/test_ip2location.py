@@ -1,7 +1,6 @@
 """Exercise the publisher with tiny dual-stack databases and a memory-only GitHub remote."""
 
 import hashlib
-import io
 import json
 import os
 import stat
@@ -19,7 +18,7 @@ from ip2location.archive import EDITIONS, Edition, inspect_zip
 from ip2location.publish import publisher
 from publisher import github
 from publisher.files import MANIFEST, Failure
-from tests.fixtures import GitHubWorkspace, Workspace, mmdb
+from tests.fixtures import GitHubWorkspace, Response, Workspace, mmdb, redirect
 
 FIRST = datetime(2026, 12, 1, tzinfo=UTC)
 MID = datetime(2026, 12, 15, tzinfo=UTC)
@@ -34,19 +33,6 @@ class ArchiveOptions(TypedDict, total=False):
     license: bool
     data: bytes
     extra: str | zipfile.ZipInfo
-
-
-class Response(io.BytesIO):
-    """An in-memory HTTP 200 response for download tests."""
-
-    status = 200
-
-
-def redirect(url: str, destination: str) -> HTTPError:
-    """Build an HTTP 302 response with the same header type as urllib."""
-    headers = HTTPMessage()
-    headers["Location"] = destination
-    return HTTPError(url, 302, "redirect", headers, None)
 
 
 def archive(
@@ -202,6 +188,10 @@ class PublisherTests(GitHubWorkspace):
     def check(self, now: datetime = FIRST, *, write: bool = True) -> list[str]:
         """Run the IP2Location publisher at a fixed UTC time."""
         return self.run_publisher(publisher, now, write=write)
+
+    def test_cli_modes(self) -> None:
+        """Check how the IP2Location entry point handles check and publish arguments."""
+        self.check_cli_modes("ip2location.publish")
 
     def test_first_run_and_repeat(self) -> None:
         """Keep dry runs read-only and publish unchanged data only once."""

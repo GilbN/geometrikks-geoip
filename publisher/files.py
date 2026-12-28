@@ -52,13 +52,31 @@ class NoRedirect(HTTPRedirectHandler):
         return
 
 
-def download(url: str, path: Path, limit: int, hosts: set[str], token: str | None = None) -> None:
+def download(
+    url: str | Request,
+    path: Path,
+    limit: int,
+    hosts: set[str],
+    token: str | None = None,
+    *,
+    credential_fields: tuple[str, ...] = (),
+) -> None:
     """Limit the download size and check each redirect before following it.
 
-    The caller supplies a trusted URL. Redirects must use HTTPS and an allowed host.
-    If a vendor token is present, reject redirects that would forward it.
+    The caller supplies a trusted URL or an authenticated initial request.
+    Follow redirects with fresh requests to allowed HTTPS hosts only.
+    Reject redirects that echo the vendor token or authorization credentials.
+    Use credential_fields to block additional query parameters by name.
     """
     opener = build_opener(NoRedirect)
+    authorization = url.get_header("Authorization") if isinstance(url, Request) else None
+    secrets = [token] if token else []
+    fields = {field.lower() for field in credential_fields}
+    if token:
+        fields.add("token")
+    if authorization:
+        secrets.append(authorization.rpartition(" ")[-1])
+        fields.add("authorization")
     try:
         for hop in range(6):
             try:
@@ -70,14 +88,16 @@ def download(url: str, path: Path, limit: int, hosts: set[str], token: str | Non
                     location = error.headers.get("Location")
                     if not location or hop >= 5:
                         raise Failure("invalid redirect")
-                    url = urljoin(url, location)
+                    origin = url.full_url if isinstance(url, Request) else url
+                    url = urljoin(origin, location)
                     parsed = urlsplit(url)
                     require(parsed.scheme == "https" and parsed.netloc in hosts, "unexpected redirect host")
-                    if token:
+                    if fields:
+                        decoded = unquote(url)
                         require(
-                            token not in unquote(url)
+                            all(secret not in decoded for secret in secrets)
                             and all(
-                                key.lower() != "token"
+                                key.lower() not in fields
                                 for key, _ in parse_qsl(parsed.query, keep_blank_values=True)
                             ),
                             "unsafe redirect",

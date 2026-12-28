@@ -74,6 +74,11 @@ even when the other database ships. Unchanged builds produce no new release.
 Use [IP2Location](ip2location/publish.py) as an example. Give each provider its own workflow, download credentials, archive checks, schedule and notices.
 Configure the [shared publisher](publisher/release.py) with a unique provider name. It uses that name for the tag prefix and feed directory.
 
+Pass the configured publisher to [main](publisher/cli.py) for the `check` and `publish` commands.
+If the vendor requires an authorization header, pass a `Request` to [download](publisher/files.py).
+The downloader sends the header only on the first request.
+List any vendor query parameters that carry credentials in `credential_fields`.
+
 Set `cutoff` and `alert_cutoff` for each edition. Both functions take the edition key and the current UTC time.
 Return the earliest acceptable build time in Unix seconds. The first feed requires every edition to meet its cutoff.
 The alert cutoff determines when a late build fails the check.
