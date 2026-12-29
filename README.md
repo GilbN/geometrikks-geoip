@@ -110,6 +110,7 @@ The downloader sends the header only on the first request.
 List any vendor query parameters that carry credentials in `credential_fields`.
 The downloader rejects redirects that repeat those names or their original values.
 It also checks for the vendor token, authorization value and decoded Basic password.
+For Basic authentication, it rejects the username as a complete path segment, query name or query value.
 
 Set `cutoff` and `alert_cutoff` for each edition. Both functions take the edition key and the current UTC time.
 Return the earliest acceptable build time in Unix seconds. The first feed requires every edition to meet its cutoff.

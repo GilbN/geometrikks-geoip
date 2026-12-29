@@ -47,8 +47,8 @@ class DownloadTests(Workspace):
     def test_authorization_stays_on_first_request(self, factory: MagicMock) -> None:
         """Follow relative and absolute redirects without sending the original header."""
         request = Request("https://vendor.test/files/archive")
-        request.add_unredirected_header("Authorization", "Basic " + b64encode(b"user:fixture-key").decode())
-        signed = "https://storage.test/file?signature=temporary"
+        request.add_unredirected_header("Authorization", "Basic " + b64encode(b"123456:fixture-key").decode())
+        signed = "https://storage.test/1234567/file?signature=abc123456def"
         opener = factory.return_value
         opener.open.side_effect = [
             redirect(request.full_url, "latest"),
@@ -89,15 +89,17 @@ class DownloadTests(Workspace):
 
     @patch("publisher.files.build_opener")
     def test_redirect_cannot_move_credentials_to_another_field_or_path(self, factory: MagicMock) -> None:
-        """Reject Basic passwords and query values even when the redirect changes their names."""
+        """Reject Basic credentials and query values even when the redirect changes their names."""
         url = "https://vendor.test/file?Api_Key=one%2Btwo&api_key=three+four"
         request = Request(url)
-        credentials = b64encode(b"user:fixture:key").decode()
+        credentials = b64encode(b"123456:fixture:key").decode()
         request.add_unredirected_header("Authorization", f"Basic {credentials}")
         opener = factory.return_value
         for initial, location in (
             (url, "/one%2Btwo/archive"),
             (request, "/file?alias=three+four"),
+            (request, "/file?ref=other&ref=12345%36"),
+            (request, "/%3123456/archive"),
             (request, "/file?alias=fixture%3Akey"),
             (request, f"/file?alias={credentials}"),
         ):
