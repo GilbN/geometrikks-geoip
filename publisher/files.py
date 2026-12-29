@@ -55,10 +55,11 @@ class NoRedirect(HTTPRedirectHandler):
 
 def _redirect_credentials(
     url: str | Request, token: str | None, credential_fields: tuple[str, ...]
-) -> tuple[set[str], set[str]]:
-    """Collect field names and secret values that must stay out of redirect URLs."""
+) -> tuple[set[str], set[str], str]:
+    """Collect protected field names, secret values and the Basic username, if present."""
     fields = {field.lower() for field in credential_fields}
     secrets: set[str] = set()
+    username = ""
     if token:
         fields.add("token")
         secrets.add(token)
@@ -75,7 +76,7 @@ def _redirect_credentials(
                     credentials = b64decode(value, validate=True).decode()
                 except ValueError:
                     raise Failure("invalid Basic credentials") from None
-                _, separator, password = credentials.partition(":")
+                username, separator, password = credentials.partition(":")
                 require(separator, "invalid Basic credentials")
                 if password:
                     secrets.add(password)
@@ -84,7 +85,7 @@ def _redirect_credentials(
         secrets.update(
             value for key, value in parse_qsl(urlsplit(url).query) if key.lower() in fields and value
         )
-    return fields, secrets
+    return fields, secrets, username
 
 
 def download(
@@ -105,7 +106,7 @@ def download(
     """
     opener = build_opener(NoRedirect)
     try:
-        fields, secrets = _redirect_credentials(url, token, credential_fields)
+        fields, secrets, username = _redirect_credentials(url, token, credential_fields)
         for hop in range(6):
             try:
                 response = opener.open(url, timeout=60)
@@ -123,14 +124,19 @@ def download(
                     if fields:
                         decoded = unquote(url)
                         query = unquote_plus(parsed.query)
+                        parameters = parse_qsl(parsed.query, keep_blank_values=True)
                         require(
                             all(secret not in decoded and secret not in query for secret in secrets)
-                            and all(
-                                key.lower() not in fields
-                                for key, _ in parse_qsl(parsed.query, keep_blank_values=True)
-                            ),
+                            and all(key.lower() not in fields for key, _ in parameters),
                             "unsafe redirect",
                         )
+                        if username:
+                            # Short account IDs can occur inside unrelated signatures and timestamps.
+                            require(
+                                username not in unquote(parsed.path).split("/")
+                                and all(username not in pair for pair in parameters),
+                                "unsafe redirect",
+                            )
                 continue
             with response, path.open("wb") as output:
                 require(response.status == 200, "incomplete response")
