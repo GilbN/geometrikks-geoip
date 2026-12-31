@@ -4,6 +4,8 @@ Download original [IP2Location](https://www.ip2location.com) LITE and [MaxMind G
 archives from [GeoIP feeds](https://geoip.geometrikks.dev/).
 This independent [GeoMetrikks](https://github.com/GilbN/geometrikks) mirror requires no account or token.
 
+By downloading or using the MaxMind databases, you agree to the [GeoLite End User License Agreement][eula].
+
 ## Find a release
 
 Select **Download** beside City or ASN.
@@ -54,8 +56,9 @@ GeoMetrikks GeoIP uses the IP2Location LITE ASN database for [autonomous system 
 Copyright © Hexasoft Development Sdn. Bhd. The [IP2Location terms](https://www.ip2location.com/lite-terms)
 cover both databases under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
-[MaxMind](https://www.maxmind.com) provides GeoLite data under the [GeoLite agreement][eula].
-Apply updates promptly. Delete old versions within 30 days of each MaxMind update.
+This product includes GeoLite data from [MaxMind](https://www.maxmind.com).
+The [GeoLite agreement][eula] covers these databases separately from the publisher code.
+Use updates promptly and delete old copies within 30 days of each MaxMind update.
 
 When redistributing files, keep the copyright, license and attribution notices for
 [IP2Location](ip2location/NOTICE.md) or [MaxMind](maxmind/NOTICE.md).
@@ -85,8 +88,8 @@ Set both [repository secrets][secrets] before scheduled checks start on `main`.
 Downloads fail without `MAXMIND_ACCOUNT_ID` or `MAXMINDDB_LICENSE_KEY`.
 
 Before publication, review [Section 6 of the GeoLite agreement][eula].
-The site does not ask users to accept the terms.
-Decide how to impose the required obligations on recipients.
+The download page and release notes link to the agreement.
+If you redistribute the databases, you must pass the required terms on to recipients.
 
 The downloader sends HTTP Basic credentials only to `download.maxmind.com`.
 It follows the [signed redirect](https://dev.maxmind.com/geoip/updating-databases/) without credentials.

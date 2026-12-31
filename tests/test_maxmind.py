@@ -315,6 +315,7 @@ class PublicationTests(GitHubWorkspace):
         self.assertEqual(manifest["tag"], tag)
         notes = publisher.notes(publisher.parse_manifest(self.feeds[FEED]).records)
         self.assertIn("MaxMind", notes)
+        self.assertIn("By downloading or using these databases, you agree", notes)
         self.assertIn("https://www.maxmind.com/en/geolite/eula", notes)
         for key, name in (("city", CITY), ("asn", ASN)):
             archive = (self.source / name).read_bytes()
@@ -393,6 +394,10 @@ class PublicationTests(GitHubWorkspace):
             self.assertIn(f'href="{path}"', section)
             notice = Path(__file__).parents[1] / provider / "notice.html"
             self.assertIn(notice.read_text(encoding="utf-8").strip(), section)
+            if provider == "maxmind":
+                acceptance = section.index("By downloading or using these databases, you agree")
+                self.assertLess(acceptance, section.index(f'href="{path}"'))
+                self.assertLess(acceptance, section.index('class="download"'))
             manifest = json.loads(raw)
             for key in ("city", "asn"):
                 row = section.split(f'<article class="{key}"', 1)[1].split("</article>", 1)[0]

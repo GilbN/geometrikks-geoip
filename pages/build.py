@@ -89,6 +89,8 @@ def build(source: Path, output: Path) -> None:
             rows.append(edition(publisher, tag, key, record))
             for kind, digest in (("archive", record.archive_sha256), ("MMDB", record.mmdb_sha256)):
                 checksums.append(render("checksum.html", title=title, label=f"{label} {kind}", digest=digest))
+        notice = (ROOT.parent / provider / "notice.html").read_text(encoding="utf-8")
+        notice = f'<div class="notice">{notice}</div>'
         sections.append(
             render(
                 "provider.html",
@@ -99,7 +101,8 @@ def build(source: Path, output: Path) -> None:
                 manifest=f"{provider}/{MANIFEST}",
                 rows="".join(rows),
                 checksums="".join(checksums),
-                notice=(ROOT.parent / provider / "notice.html").read_text(encoding="utf-8"),
+                before_downloads=notice if provider == "maxmind" else "",
+                after_downloads=notice if provider != "maxmind" else "",
             )
         )
         (output / provider).mkdir()
