@@ -71,7 +71,7 @@ jobs:
         id: download
         env:
           MAXMIND_ACCOUNT_ID: ${{ secrets.MAXMIND_ACCOUNT_ID }}
-          MAXMIND_LICENSE_KEY: ${{ secrets.MAXMIND_LICENSE_KEY }}
+          MAXMIND_LICENSE_KEY: ${{ secrets.MAXMINDDB_LICENSE_KEY }}
         run: uv run --no-sync python -m maxmind.download "$RUNNER_TEMP"
       - name: Check archives and reconcile the release feed
         if: steps.download.outcome == 'success'
