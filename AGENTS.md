@@ -1,6 +1,6 @@
 # GeoMetrikks GeoIP agent guide
 
-This repository publishes IP2Location LITE City and ASN databases for GeoMetrikks.
+This repository publishes City and ASN databases from IP2Location LITE and MaxMind GeoLite2 for GeoMetrikks.
 Keep application code in the GeoMetrikks repository. Keep database files and archives out of Git.
 
 ## Development
@@ -19,7 +19,7 @@ Use `uv` to update [uv.lock](uv.lock) and commit it with dependency changes.
 
 ## Where changes belong
 
-- Keep vendor downloads, archive checks, edition schedules and attribution in the provider directory, such as [ip2location/](ip2location/).
+- Keep vendor downloads, archive checks, edition schedules and attribution in [ip2location/](ip2location/) or [maxmind/](maxmind/).
 - [publisher/cli.py](publisher/cli.py) handles `check` and `publish`. Pass the provider's configured `Publisher` to `main`.
 - [publisher/files.py](publisher/files.py) checks redirects and download sizes. Send authorization headers only on the initial request.
   Follow redirects with fresh requests to allowed HTTPS hosts. Reject redirects that contain vendor credentials.
@@ -30,13 +30,27 @@ Use `uv` to update [uv.lock](uv.lock) and commit it with dependency changes.
 - [publisher/github.py](publisher/github.py) reads and writes releases and feeds. It downloads public assets without credentials.
 - [pages/build.py](pages/build.py) checks each feed against its immutable release and builds the public site.
   Keep each provider's HTML attribution beside its release notice. Follow the [provider setup steps](README.md#add-a-provider).
-- Each provider controls scheduling and permissions in its own workflow, such as [IP2Location](.github/workflows/ip2location.yml).
+- Set schedules and permissions separately in the [IP2Location](.github/workflows/ip2location.yml) and [MaxMind](.github/workflows/maxmind.yml) workflows.
+  The IP2Location workflow runs offline tests for both providers on pushes and pull requests.
   Pin actions to full commit SHAs. Set `persist-credentials: false` on checkout.
   Pass vendor credentials only to the download step. Pass the GitHub write token only to the release script.
   Use a concurrency group per provider with `cancel-in-progress: false` so a new run cannot interrupt publication.
 
 For [another provider](README.md#add-a-provider), reuse the shared publisher.
 Keep credentials, notices, tags and feed paths separate. Check redistribution and retention rights before enabling publication.
+
+## MaxMind
+
+- Leave [MaxMind setup and first publication](README.md#maxmind) to the maintainer.
+  Scheduled runs need a verified MaxMind feed to publish updates. An IP2Location feed alone does not qualify.
+- Send HTTP Basic credentials only to `download.maxmind.com`. Follow the signed storage redirect without those credentials.
+- Check the dated directory, MMDB and notices in memory. Preserve the original `.tar.gz` archives.
+- Test City and ASN deadlines separately in [tests/test_maxmind.py](tests/test_maxmind.py).
+  Cover Eastern midnight in both standard and daylight time.
+- When one edition changes, check both `download_url` values against the new release tag.
+  A reused archive keeps its original build time, size and hashes.
+- Apply the [MaxMind retention limit](README.md#maxmind-retention) to each original MMDB build, including reused and pending files.
+  Run cleanup under the publisher's concurrency group. Keep the active release online and alert if it expires.
 
 ## Release rules
 
@@ -49,7 +63,8 @@ Keep credentials, notices, tags and feed paths separate. Check redistribution an
    Set `make_latest` to `"false"` when publishing. GitHub's Latest label spans all providers.
 4. Verify the immutable release and download its assets anonymously before updating `feeds`.
    Write the exact public manifest bytes. Stop if another writer changed that provider's feed to a different manifest.
-5. Keep published tags intact. A failed feed update can leave a valid release waiting for verification.
+5. Keep published tags intact except when [MaxMind cleanup](maxmind/cleanup.py) removes an expired release.
+   A failed feed update can leave a valid release waiting for verification.
    Check for a pending release before creating another one.
 6. Keep the current feed and its release readable. If you change manifest fields, editions, asset names or archive checks,
    test against the previous format. Provide a migration for incompatible changes.
