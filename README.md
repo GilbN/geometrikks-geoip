@@ -82,7 +82,7 @@ Save an [IP2Location download token](https://lite.ip2location.com/faq?lang=en_US
 ### MaxMind
 
 Set both [repository secrets][secrets] before scheduled checks start on `main`.
-Downloads fail without `MAXMIND_ACCOUNT_ID` or `MAXMIND_LICENSE_KEY`.
+Downloads fail without `MAXMIND_ACCOUNT_ID` or `MAXMINDDB_LICENSE_KEY`.
 
 Before publication, review [Section 6 of the GeoLite agreement][eula].
 The site does not ask users to accept the terms.
@@ -168,7 +168,7 @@ Enable GitHub Actions failure notifications. Check release dates monthly.
 After [60 days of inactivity](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows), GitHub can disable scheduled runs.
 If disabled, enable the workflow in Actions. Publish missed updates manually on `main`.
 
-To rotate credentials, replace `IP2LOCATION_TOKEN` or `MAXMIND_LICENSE_KEY` in [repository secrets][secrets].
+To rotate credentials, replace `IP2LOCATION_TOKEN` or `MAXMINDDB_LICENSE_KEY` in [repository secrets][secrets].
 Verify both downloads before revoking the old credential.
 
 ## GeoIP feeds on GitHub Pages
