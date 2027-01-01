@@ -1,19 +1,19 @@
 {
   "asn": {
-    "archive_sha256": "b39bd9913d6b636d1174251dd0c6388234fac2bf2ee4f76640306d737b590c1c",
-    "build_epoch": 1797279668,
-    "download_url": "https://github.com/GilbN/geometrikks-geoip/releases/download/ip2location-2026.12.28.2/IP2LOCATION-LITE-ASN.MMDB.ZIP",
-    "mmdb_sha256": "4a399747ab05da5eed8f287a646d9a2f2c44164817905c37bc67de98312c073a",
-    "size": 5983082
+    "archive_sha256": "c9bf29221bbb0255dacded3d7db9587d6a10900dbabcf7ccaf6049238ab7f06d",
+    "build_epoch": 1798756041,
+    "download_url": "https://github.com/GilbN/geometrikks-geoip/releases/download/ip2location-2027.01.01.1/IP2LOCATION-LITE-ASN.MMDB.ZIP",
+    "mmdb_sha256": "a9050b4d6f1ffc6775f9887e6d566f0b94a1768f8703d259d151eaec237889b0",
+    "size": 5989957
   },
   "city": {
-    "archive_sha256": "26701d4b203717ebda8650466937e617f829867f1ce7ca585b706e37cac3a233",
-    "build_epoch": 1797279679,
-    "download_url": "https://github.com/GilbN/geometrikks-geoip/releases/download/ip2location-2026.12.28.2/IP2LOCATION-LITE-DB11.MMDB.ZIP",
-    "mmdb_sha256": "bb30819ea410384b7afcbad639e4c2650fd89fcce7b532d9e3e38ca23933caba",
-    "size": 44697199
+    "archive_sha256": "f311adbedd48c244c6dc4d6c7dec1bae461721b8f7f86e8d97c12971481496eb",
+    "build_epoch": 1798756052,
+    "download_url": "https://github.com/GilbN/geometrikks-geoip/releases/download/ip2location-2027.01.01.1/IP2LOCATION-LITE-DB11.MMDB.ZIP",
+    "mmdb_sha256": "ebe631fa20dd94394396119048ca4bb8f0242a014fa47bdc8d90866aba8caa24",
+    "size": 44576922
   },
   "provider": "ip2location",
   "schema": 1,
-  "tag": "ip2location-2026.12.28.2"
+  "tag": "ip2location-2027.01.01.1"
 }
