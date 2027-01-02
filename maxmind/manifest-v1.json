@@ -1,19 +1,19 @@
 {
   "asn": {
-    "archive_sha256": "395727dfb9e7d974e2ef31e43918b9575df11d2da4f369c6f2f1e44f38465bdc",
-    "build_epoch": 1798704922,
-    "download_url": "https://github.com/GilbN/geometrikks-geoip/releases/download/maxmind-2026.12.31.1/GeoLite2-ASN.tar.gz",
-    "mmdb_sha256": "373e90df6a6e55ccb991623a5a757b9478f2c337f961817dbf12cdf63af5828d",
-    "size": 5449572
+    "archive_sha256": "a858eadc89d888e33c73de613673a7bb9cb7136dacc5984424dc4fdd353239e8",
+    "build_epoch": 1798791346,
+    "download_url": "https://github.com/GilbN/geometrikks-geoip/releases/download/maxmind-2027.01.02.1/GeoLite2-ASN.tar.gz",
+    "mmdb_sha256": "c219ad8052b0e3696a7a8c3bc7521cb1739dffb284e762ea5c8cdc3523bb141d",
+    "size": 5449466
   },
   "city": {
-    "archive_sha256": "ec636aeed2d0655b056dded574399e59cfd2c61ed5ed0fb906ea2c91d18fdcfa",
-    "build_epoch": 1798557680,
-    "download_url": "https://github.com/GilbN/geometrikks-geoip/releases/download/maxmind-2026.12.31.1/GeoLite2-City.tar.gz",
-    "mmdb_sha256": "7d31a83471076c7fa2c2bdd9304e6bb340fc748b79f749074a5ba16ff2587c31",
-    "size": 28063457
+    "archive_sha256": "a9c9e95a1bfac994fbf911bbc54ebbb3d95a343990097f4df40ac945607204bd",
+    "build_epoch": 1798777551,
+    "download_url": "https://github.com/GilbN/geometrikks-geoip/releases/download/maxmind-2027.01.02.1/GeoLite2-City.tar.gz",
+    "mmdb_sha256": "c2b16d37fc14fc5a0413aee276078f2a73f458905c17cf38db616e79c612a9c5",
+    "size": 28078253
   },
   "provider": "maxmind",
   "schema": 1,
-  "tag": "maxmind-2026.12.31.1"
+  "tag": "maxmind-2027.01.02.1"
 }
